@@ -1112,6 +1112,18 @@
   .about-snake-submode[hidden] { display: none; }
   .about-snake-submode label { display: flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
   .about-snake-submode input { cursor: pointer; accent-color: var(--accent, #2dd4bf); }
+  /* 贪吃蛇「R 重开」按钮：与其它小游戏信息条里的可点击「R 重开」文字（.arcade-act）保持同一视觉风格。
+     此前套用的 .soko-btn 样式被限定在 #arcadeScoreBar 内，对位于 about-snake-bar 的本按钮不生效，
+     导致它显示为浏览器默认按钮、与其它游戏的重开入口明显不一致。 */
+  .about-snake-bar #snakeRestartBtn {
+    flex: 0 0 auto; margin-left: 0; padding: 0; height: var(--bar-h, 28px);
+    font: inherit; font-size: var(--ctl-fs, 12px); font-weight: 600;
+    color: var(--accent-strong); background: transparent; border: 0;
+    text-decoration: underline dotted; text-underline-offset: 2px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .about-snake-bar #snakeRestartBtn:hover { color: var(--accent); text-decoration: underline; }
+  .about-snake-bar #snakeRestartBtn[hidden] { display: none; }
   .about-snake-bar-score {
     margin-left: auto; font-family: var(--mono);
     font-size: var(--hud-fs, 16px); font-weight: 700; line-height: 1;
@@ -1227,6 +1239,9 @@
   #arcadeScoreBar .soko-btn-ghost:hover {
     background: var(--accent-soft); color: var(--accent-strong); border-color: var(--accent-strong);
   }
+  /* 炸弹人遥控引爆按钮：仅持有遥控道具时出现，有弹可爆时高亮、无弹时置灰 */
+  #arcadeScoreBar .bomber-remote-btn { font-size: 15px; padding: 2px 9px; }
+  #arcadeScoreBar .bomber-remote-btn:not(:disabled) { box-shadow: 0 0 0 1px var(--accent-strong), 0 0 8px var(--accent-soft); }
   /* 模式4：AI 对手开关（仅宽度足够/横屏时显示） */
   .about-snake-bar-rival {
     display: inline-flex; align-items: center; gap: 5px;
@@ -1237,7 +1252,7 @@
   .about-snake-bar-rival input { cursor: pointer; accent-color: var(--accent-strong); margin: 0; }
   .about-snake-bar-rival select { font-size: var(--ctl-fs, 12px); padding: 3px 6px; height: var(--bar-h, 28px); }
   .about-snake-bar-rival > span { color: var(--muted-2); }
-  /* 坦克选关/AI 队员控件：靠右对齐，与模式选择框同一行，省略点击层级 */
+  /* 坦克选关/AI 坦克控件：靠右对齐，与模式选择框同一行，省略点击层级 */
   .about-snake-bar-right {
     display: inline-flex; align-items: center; gap: 8px; margin-left: auto;
   }
@@ -1679,6 +1694,8 @@
     background: var(--accent-soft); border: 1px solid var(--accent-line);
     border-radius: 6px; padding: 3px 10px;
   }
+  .time-tag[role="button"] { cursor: pointer; user-select: none; }
+  .time-tag[role="button"]:hover { border-color: var(--accent); filter: brightness(1.08); }
   .time-fmt-badge { font-size: 11px; color: var(--muted-2); }
   .time-input-line { display: flex; gap: 8px; align-items: stretch; }
   .time-input-line .calc-input { flex: 1 1 auto; width: auto; min-width: 0; }
@@ -2054,10 +2071,18 @@ const MP_BASE = new URL('./', location.href).href;
  * 从而彻底绕过浏览器缓存。这样无论通过 PHP 更新、浏览器下载还是手动覆盖文件，
  * 只要刷新页面就一定会重新拉取最新的 micropython.mjs / micropython.wasm。 */
 const ASSET_Q = '?v=' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-const MP_MJS_URL = MP_BASE + 'micropython.mjs' + ASSET_Q;
-const MP_WASM_URL = MP_BASE + 'micropython.wasm' + ASSET_Q;
-const MP_BUNDLE_URL = MP_BASE + 'micropython.bundle.js';
+/* 内核资产 URL：默认指向本地文件；若启动时探测到本地文件缺失，启动流程会把它们
+ * 改成 CDN 地址（http 模式的 mjs/wasm）或由 CDN 内容生成的 bundle Blob（file 模式）。
+ * 因此用 let 而非 const。 */
+let MP_MJS_URL = MP_BASE + 'micropython.mjs' + ASSET_Q;
+let MP_WASM_URL = MP_BASE + 'micropython.wasm' + ASSET_Q;
+let MP_BUNDLE_URL = MP_BASE + 'micropython.bundle.js';
 const IS_FILE_PROTOCOL = location.protocol === 'file:';
+/* CDN 回退状态：assetSource='local'|'cdn'，assetCDNUsed 记录命中的 CDN 名称。 */
+let assetSource = 'local';
+let assetCDNUsed = '';
+let assetCDNVersion = '';
+let cdnPromptShown = false;
 
 /* ---------------- file:// 外置内核包 ----------------
  * micropython.bundle.js 是把 micropython.mjs 去掉 ESM 语法、连同 wasm 的
@@ -2620,6 +2645,29 @@ function writeRaw(text, cls = 'out') {
   for (const p of parts) writeLine(p, cls);
 }
 
+/* 全局异步异常兜底：本页重度使用 async/await、Promise 链，
+ * async 抛错或 .then 链尾未接 catch 只会触发 unhandledrejection，不会触发 window error。
+ * 这里把两类逃逸异常统一落到终端输出区，避免「Uncaught (in promise)」静默失败、UI 无提示。
+ * 节流：相同消息 1 秒内只报一次，防止循环异步错误刷屏。 */
+(function installGlobalErrorGuard() {
+  let lastMsg = '', lastAt = 0;
+  const report = (msg) => {
+    const now = Date.now();
+    if (msg === lastMsg && now - lastAt < 1000) return;
+    lastMsg = msg; lastAt = now;
+    try { writeLine('[未捕获异常] ' + msg, 'err'); } catch (_) { console.error('[未捕获异常]', msg); }
+  };
+  window.addEventListener('error', (e) => {
+    // 资源加载错误（img/script）没有 error.message，跳过以免噪音；只报脚本异常
+    if (e && e.message) report(e.message + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : ''));
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason;
+    let msg = r && (r.stack || r.message) ? (r.stack || r.message) : String(r);
+    report('Promise 拒绝：' + msg);
+  });
+})();
+
 function writeBanner(html) {
   const div = document.createElement('div');
   div.className = 'line banner';
@@ -2766,7 +2814,9 @@ function emitOutput(text, cls) {
   writeRaw(text, cls);
 }
 
-const WORKER_SRC = `
+/* 改为函数：在真正创建 Worker 时才读取当前的资产 URL（启动回退可能已把它们改成 CDN 地址）。 */
+function buildWorkerSrc() {
+return `
 const MP_MJS = ${JSON.stringify(MP_MJS_URL)};
 const MP_WASM = ${JSON.stringify(MP_WASM_URL)};
 const BUNDLE_URL = ${JSON.stringify(MP_BUNDLE_URL)};
@@ -2847,17 +2897,19 @@ self.onmessage = async (event) => {
   }
 
   if (msg.type === 'run') {
+    const runId = msg.id;   // 回传 id，供主线程把 done 精确配对到对应的 run Promise
     if (!mp) {
-      self.postMessage({ type: 'done', ok: false, message: bootError || '内核尚未就绪' });
+      self.postMessage({ type: 'done', id: runId, ok: false, message: bootError || '内核尚未就绪' });
       return;
     }
     const t0 = performance.now();
     try {
       await mp.runPythonAsync(msg.code);
-      self.postMessage({ type: 'done', ok: true, ms: performance.now() - t0 });
+      self.postMessage({ type: 'done', id: runId, ok: true, ms: performance.now() - t0 });
     } catch (err) {
       self.postMessage({
         type: 'done',
+        id: runId,
         ok: false,
         ms: performance.now() - t0,
         message: (err && (err.message || err.toString())) || 'unknown error'
@@ -2900,15 +2952,16 @@ self.onmessage = async (event) => {
   }
 };
 `;
+}
 
 function createWorkerKernel(flashFiles) {
   return new Promise((resolve, reject) => {
     let workerUrl = null;
     let worker = null;
     let settled = false;
-    let activeRun = null;
+    const runPending = new Map();  // id -> resolve   ：每次 run 独立配对，杜绝连续执行互相覆盖
     const fsPending = new Map();   // id -> {resolve, reject}
-    let fsSeq = 0;
+    let runSeq = 0, fsSeq = 0;
 
     const fail = (err) => {
       if (!settled) {
@@ -2923,7 +2976,7 @@ function createWorkerKernel(flashFiles) {
     const timer = setTimeout(() => fail(new Error('内核初始化超时')), 45000);
 
     try {
-      const blob = new Blob([WORKER_SRC], { type: 'text/javascript' });
+      const blob = new Blob([buildWorkerSrc()], { type: 'text/javascript' });
       workerUrl = URL.createObjectURL(blob);
       // file:// 下用经典 Worker（内部 importScripts 加载 bundle）；http 下用 module Worker（动态 import）
       worker = IS_FILE_PROTOCOL ? new Worker(workerUrl) : new Worker(workerUrl, { type: 'module' });
@@ -2936,8 +2989,10 @@ function createWorkerKernel(flashFiles) {
       mode: 'worker',
       run(code) {
         return new Promise((res) => {
-          activeRun = res;
-          worker.postMessage({ type: 'run', code });
+          if (!worker) return res({ ok: false, message: '内核尚未就绪' });
+          const id = ++runSeq;
+          runPending.set(id, res);
+          worker.postMessage({ type: 'run', id, code });
         });
       },
       /* 文件系统操作：统一通过 fsop 消息与 Worker 通信 */
@@ -2962,11 +3017,8 @@ function createWorkerKernel(flashFiles) {
         try { worker.terminate(); } catch (_) {}
         if (workerUrl) URL.revokeObjectURL(workerUrl);
         worker = null;
-        if (activeRun) {
-          const res = activeRun;
-          activeRun = null;
-          res({ ok: false, aborted: true, message: '已被用户中断' });
-        }
+        for (const res of runPending.values()) res({ ok: false, aborted: true, message: '已被用户中断' });
+        runPending.clear();
         for (const p of fsPending.values()) p.reject(new Error('内核已中断'));
         fsPending.clear();
       },
@@ -3006,8 +3058,11 @@ function createWorkerKernel(flashFiles) {
         return;
       }
       if (m.type === 'done') {
-        const res = activeRun;
-        activeRun = null;
+        // 按 id 精确配对：兼容未带 id 的旧 Worker 回信（回退到最早一个待决 run）
+        const id = m.id;
+        let res;
+        if (id != null && runPending.has(id)) { res = runPending.get(id); runPending.delete(id); }
+        else if (id == null && runPending.size) { const first = runPending.keys().next().value; res = runPending.get(first); runPending.delete(first); }
         if (res) res(m);
       }
     };
@@ -3016,7 +3071,8 @@ function createWorkerKernel(flashFiles) {
       const msg = (ev && ev.message) || 'Worker 运行时错误';
       if (!settled) { fail(new Error(msg)); return; }
       writeLine('Worker 错误：' + msg, 'err');
-      if (activeRun) { const res = activeRun; activeRun = null; res({ ok: false, message: msg }); }
+      for (const res of runPending.values()) res({ ok: false, message: msg });
+      runPending.clear();
     };
 
     worker.onmessageerror = () => writeLine('Worker 消息解析失败', 'err');
@@ -3088,10 +3144,161 @@ async function createMainKernel(flashFiles) {
   };
 }
 
+/* ---------------- 启动资产探测 / CDN 回退 ----------------
+ * 启动时确认本地内核资产是否存在：
+ *   http(s)：micropython.mjs + micropython.wasm
+ *   file:  ：micropython.bundle.js
+ * 若缺失，则从 CDN 下载（多 CDN 逐个故障转移），把 mjs/wasm 转成同源 Blob URL
+ * （file 模式则现场生成一个等价 bundle 的 Blob），让现有加载流程无感使用，
+ * 并在就绪后提示用户通过原有「更新到本地」功能保存/更新到本地。 */
+const KERNEL_PROBE_TIMEOUT = 8000;
+const KERNEL_CDN_TIMEOUT = 18000;
+
+async function fetchTimed(url, opts, timeoutMs) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs || KERNEL_CDN_TIMEOUT);
+  try {
+    return await fetch(url, Object.assign({ signal: ctrl.signal, cache: 'no-store' }, opts || {}));
+  } finally { clearTimeout(t); }
+}
+
+/* 判断一个 http(s) 资产是否存在（HEAD 不支持时退回 Range GET）。 */
+async function probeURL(url) {
+  try {
+    let r = await fetchTimed(url, { method: 'HEAD' }, KERNEL_PROBE_TIMEOUT);
+    if (r.status === 405 || r.status === 501) r = await fetchTimed(url, { headers: { Range: 'bytes=0-0' } }, KERNEL_PROBE_TIMEOUT);
+    return r.ok;
+  } catch (_) { return false; }
+}
+
+/* 判断 file:// 下本地 bundle 是否存在：用 <script> 探测（fetch 在 file:// 下被拦截）。 */
+function probeScript(url) {
+  return new Promise((resolve) => {
+    let done = false, s = null, t = 0;
+    const fin = (ok) => { if (done) return; done = true; clearTimeout(t); if (s) s.remove(); resolve(ok); };
+    s = document.createElement('script');
+    t = setTimeout(() => fin(false), KERNEL_PROBE_TIMEOUT);
+    s.onload = () => fin(true);
+    s.onerror = () => fin(false);
+    s.src = url;
+    document.head.appendChild(s);
+  });
+}
+
+/* 解析下载用的内核版本：优先已探测到的版本号，否则查 registry，最终用 @latest 兜底。 */
+async function cdnKernelVersion() {
+  if (latestVersion && normalizeVer(latestVersion)) return latestVersion;
+  try {
+    const regSources = UPDATE_REGISTRIES.map((u, i) => ({ name: ['npm', 'npm镜像', 'jsdelivr'][i] || ('源' + i), url: u }));
+    const { resp } = await tryFetchFirst(regSources);
+    const data = await resp.json();
+    if (data && data.version && normalizeVer(data.version)) { latestVersion = data.version; return data.version; }
+  } catch (_) {}
+  return 'latest';
+}
+
+/* 逐 CDN 下载 mjs + wasm，任一 CDN 两者都成功即返回；全部失败才抛错。 */
+async function fetchKernelAssetsFromCDN() {
+  const v = await cdnKernelVersion();
+  const failed = [];
+  for (const c of UPDATE_CDNS) {
+    try {
+      const mjsResp = await fetchTimed(c.url(v, 'micropython.mjs'), {}, KERNEL_CDN_TIMEOUT);
+      if (!mjsResp.ok) throw new Error('mjs HTTP ' + mjsResp.status);
+      const wasmResp = await fetchTimed(c.url(v, 'micropython.wasm'), {}, KERNEL_CDN_TIMEOUT);
+      if (!wasmResp.ok) throw new Error('wasm HTTP ' + wasmResp.status);
+      const mjsText = await mjsResp.text();
+      const wasmBuf = await wasmResp.arrayBuffer();
+      if (mjsText.indexOf('export default _createMicroPythonModule;') < 0) throw new Error('mjs 内容异常');
+      if (!wasmBuf || wasmBuf.byteLength < 1000) throw new Error('wasm 内容异常');
+      return { mjsText, wasmBuf, cdn: c.name, version: v };
+    } catch (e) {
+      failed.push(c.name + '（' + (e && e.message ? e.message : String(e)) + '）');
+    }
+  }
+  const err = new Error('全部 CDN 均无法提供内核文件：' + failed.join('；'));
+  err.failed = failed;
+  throw err;
+}
+
+/* Uint8Array/ArrayBuffer → base64（分块避免展开运算符栈溢出）。 */
+function bytesToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(bin);
+}
+
+/* 用 CDN 的 mjs + wasm 现场生成等价 make_bundle.py 的经典脚本，返回 Blob URL。 */
+function buildBundleURL(mjsText, wasmBuf) {
+  const PH = '"http://localhost/micropython.mjs"';
+  let mod = mjsText.split('import.meta.url').join(PH);
+  mod = mod.split('export default _createMicroPythonModule;').join('var __mpDefault = _createMicroPythonModule;');
+  mod = mod.split('export async function loadMicroPython(').join('async function loadMicroPython(');
+  const b64 = bytesToB64(wasmBuf);
+  const bundle = '(async function(){\n' + mod + '\n' +
+    'globalThis.__MP_BUNDLE__ = { default: __mpDefault, loadMicroPython: loadMicroPython, wasmBase64: ' + JSON.stringify(b64) + ' };\n' +
+    '})().catch(function(e){ globalThis.__MP_BUNDLE_ERR__ = String(e); });\n';
+  return URL.createObjectURL(new Blob([bundle], { type: 'text/javascript' }));
+}
+
+/* 探测本地资产；缺失则回退 CDN 并改写 URL 变量。抛错表示本地与 CDN 都不可用。 */
+async function ensureKernelAssets() {
+  // 已回退过 CDN：重启内核时复用已生成的 Blob URL，避免再次下载/探测。
+  if (assetSource === 'cdn') return;
+  assetSource = 'local'; assetCDNUsed = ''; assetCDNVersion = '';
+  if (IS_FILE_PROTOCOL) {
+    if (await probeScript(MP_BUNDLE_URL)) return;
+  } else {
+    const [mjsOk, wasmOk] = await Promise.all([probeURL(MP_MJS_URL), probeURL(MP_WASM_URL)]);
+    if (mjsOk && wasmOk) return;
+  }
+  writeLine('本地内核文件缺失，正在从 CDN 加载…', 'sys');
+  const got = await fetchKernelAssetsFromCDN();
+  if (IS_FILE_PROTOCOL) {
+    MP_BUNDLE_URL = buildBundleURL(got.mjsText, got.wasmBuf);
+  } else {
+    MP_MJS_URL = URL.createObjectURL(new Blob([got.mjsText], { type: 'text/javascript' }));
+    MP_WASM_URL = URL.createObjectURL(new Blob([got.wasmBuf], { type: 'application/wasm' }));
+  }
+  assetSource = 'cdn'; assetCDNUsed = got.cdn; assetCDNVersion = got.version;
+  if (got.version && normalizeVer(got.version)) latestVersion = got.version;
+  updateAvailable = true;
+  setPhpUpdateEnabled(true);
+  writeLine('已从 CDN「' + got.cdn + '」临时加载内核（' + verLabel(got.version) + '）。', 'sys');
+}
+
+/* 就绪后提示：把 CDN 上的内核文件保存/更新到本地（复用原有更新流程）。 */
+function promptSaveCDN() {
+  showToast('内核来自 CDN（临时）',
+    '<p>本地未找到内核文件，本次已从 <b>' + assetCDNUsed + '</b>（' + verLabel(assetCDNVersion) +
+    '）临时加载，功能可正常使用。</p>' +
+    '<p>建议保存到本地以便离线使用：点击下方按钮，通过原有的「' + UPDATE_BTN_TEXT + '」功能' +
+    (IS_FILE_PROTOCOL ? '下载内核文件（下载后请覆盖同目录文件）' : '由服务器写入本地目录') + '。</p>', [
+      { label: '稍后', onClick: hideToast },
+      { label: '保存到本地', primary: true, onClick: function () {
+          hideToast();
+          updateAvailable = true;
+          if (assetCDNVersion && normalizeVer(assetCDNVersion)) latestVersion = assetCDNVersion;
+          setPhpUpdateEnabled(true);
+          phpUpdateLocal();
+        } }
+    ]);
+}
+
 /* ---------------- 启动 / 重启 ---------------- */
 async function boot() {
   state.ready = false;
   versionFetched = false;   // 每次（重新）启动内核后重新读取实际版本
+  setStatus('loading', '正在检查本地内核资产…');
+
+  // 启动探测：本地资产缺失时回退 CDN（多 CDN 故障转移），并改写上面的 URL 变量。
+  // 即使回退失败也继续走本地加载，让下方既有的错误提示仍能给出诊断信息。
+  try { await ensureKernelAssets(); }
+  catch (assetErr) {
+    writeLine('本地内核资产缺失且 CDN 回退失败：' + (assetErr && assetErr.message ? assetErr.message : String(assetErr)), 'err');
+  }
   setStatus('loading', '正在加载内核…');
   runBtn.disabled = true;
   if (runCurBtn) runCurBtn.disabled = true;
@@ -3131,8 +3338,16 @@ async function boot() {
   resetBtn.disabled = false;
   replEl.disabled = false;
   stopBtn.disabled = true;
-  termMeta().textContent = 'microPython · 本地 wasm';
+  termMeta().textContent = assetSource === 'cdn'
+    ? 'microPython · CDN wasm（' + assetCDNUsed + '）'
+    : 'microPython · 本地 wasm';
   refreshVersion();
+
+  // CDN 回退成功时，提示用户保存到本地（仅提示一次）
+  if (assetSource === 'cdn' && !cdnPromptShown) {
+    cdnPromptShown = true;
+    setTimeout(promptSaveCDN, 800);
+  }
 
   // 刷新文件列表；首次运行时把初始 main.py 写入 /flash；随后自动运行 /flash/main.py
   await renderFileList();
@@ -5591,8 +5806,24 @@ setTimeout(autoCheckUpdate, 1500);
  *       →(较大功能：ESC退出保存进度 / 炸弹人完整存档 / 五子棋黑白棋执子选择 / 经典华容道积分提示下一步) 2.7.89
  *       →(普通修改：知识库答对改回1分(提示仍扣5分) / 经典华容道提示改积分里程碑解锁:新局免费1次,之后积分较基准+5解锁1次,不累计不扣分) 2.7.90
  *       →(普通修改：统一全部小游戏信息条的布局与风格——字号阶梯/控件高度/垂直对齐/统一间距) 2.7.91
+ *       →(交互修复：群雄/无尽卡死根因修复 / R 重开按钮风格统一 / 坦克炸弹人操作改按下即动 / 俄罗斯方块底5行硬降) 2.10.150
+ *       →(稳定性与控制：贪吃蛇卡死根治(幂等帧调度+结算帧看门狗+心跳自愈) / 坦克炸弹人A键电脑接管+长按跟随方向+扩大自身射击/放弹范围 / 炸弹人遥控💣引爆按钮) 2.10.151
+ *       →(切换模式卡死根治(frame try-finally 帧链守护+switchMode/restartGame 异常兜底) / 坦克按住自身自动连射) 2.10.152
+ *       →(群雄/无尽存档根治：snakeSnapshot 补存 arenaBots.speed 字段 + snakeRestore 逐字段校验兜底自愈坏存档 + 帧循环 speed 现场重算) 2.10.153
+ *       →(去掉所有游戏 WASD 方向键仅留方向键 / 修复 A 键 AI 接管被鼠标悬停误解除 / "AI队员"改"AI坦克" / AI坦克禁止朝城堡射击 / 修复坦克同格卡死) 2.10.154
+ *       →(AI接管玩家坦克降频降速对齐AI坦克(决策间隔随过关变慢+速度2.4+冷却620ms) / 过关瞬间解除接管) 2.10.155
+ *       →(AI坦克智能决策(回防>抢道具>追敌) / 提高开炮频率(每帧按冷却400ms) / 禁止朝城堡及四周砖墙射击 / 过关与失败重开后保持AI接管) 2.10.156
+ *       →(钢甲道具改为纯防御：移除子弹 steel 破钢墙能力，钢墙仅火力>2 可破) 2.10.157
+ *       →(双弹道具效果跨关保留(st.doubleShot 持久标志) / 电脑接管时不显示提示文字) 2.10.158
+ *       →(修复我方坦克面板位置：紧贴地图左侧留白，与右侧 AI 面板对称) 2.10.159
+ *       →(关于框小屏仅键盘控制禁用鼠标 / 补全局 error+unhandledrejection 兜底 / 内核 run 改 id 配对消除并发悬挂) 2.10.160
+ *       →(关于框小屏积分达标后可点击进大屏 / 炸弹人遥控点炸弹引爆 / 坦克鼠标改单击锁定方向+长按跟随、点自身射击且无双击) 2.10.161
+ *       →(坦克鼠标对齐键盘语义：单击外侧只走一步且不持续、点自身只发一发；长按起点在自身则原地连射且不改方向、在外侧则持续跟随) 2.10.162
+ *       →(坦克鼠标规则重写：单击外侧精确走一格/坦克内发一发；长按外侧连续移动、坦克内连射停移且移出坦克转移动；方向仅在指针事件重算+死区防抖) 2.10.163
+ *       →(单位换算面积增亩/分/顷等中国市制并扩充长度质量体积时间中国单位 / 时间A/B标签点击填当前时间 / 内核资产本地缺失时启动自动多CDN回退并可一键保存到本地) 2.10.164
+ *       →(窗口尺寸变化不再重开任何小游戏：仅同步画布像素尺寸并重绘当前局面，贪吃蛇保持逻辑网格避免越界) 2.10.165
  * build 号始终持续累加，前两位变化时不回零。 */
-const APP_VERSION = '2.9.12';
+const APP_VERSION = '2.10.165';
 
 const SAMPLE_GROUPS = [
   {
@@ -7403,10 +7634,12 @@ linksEl.addEventListener('change', () => {
   const minesSizeSelEl = $('minesSizeSel');
   const tankLevelSelEl = $('tankLevelSel'), bomberLevelSelEl = $('bomberLevelSel'), tankAIChkEl = $('tankAIChk'), tankRightCtlEl = $('tankRightCtl');
   const sokobanLevelSelEl = $('sokobanLevelSel'), sokoRandomBtnEl = $('sokoRandomBtn'), sokoRestartBtnEl = $('sokoRestartBtn');
+  const bomberRemoteBtnEl = $('bomberRemoteBtn');   // 炸弹人：遥控炸弹引爆按钮（道具说明下方）
   const aiPreEl = arcadeInfoEl ? arcadeInfoEl.querySelector('.ai-pre') : null;
   const aiTipEl = arcadeInfoEl ? arcadeInfoEl.querySelector('.ai-tip') : null;
   const snakeSubModeEl = $('snakeSubMode');
   const snakeSubRadios = snakeSubModeEl ? Array.from(snakeSubModeEl.querySelectorAll('input[name="snakeSub"]')) : [];
+  const snakeRestartBtnEl = $('snakeRestartBtn');
   const lifeScoreBarEl = $('lifeScoreBar'), lifeGenEl = $('lifeGen'), lifeAliveEl = $('lifeAlive');
   const lifePlayBtnEl = $('lifePlayBtn'), lifeStepBtnEl = $('lifeStepBtn');
   const lifeRandomBtnEl = $('lifeRandomBtn'), lifeClearBtnEl = $('lifeClearBtn');
@@ -7430,7 +7663,7 @@ linksEl.addEventListener('change', () => {
   const FOOD_MIN = 2, FOOD_MAX = 3;   // 初始食物数量范围（每局随机 2~3 个）
   const FOOD_INTERVAL = 5000;    // 每隔多少毫秒自动增加一个食物
   const FOOD_CAP_SMALL = 6;      // 小屏食物数量上限
-  const FOOD_CAP_MAX = 12;       // 大屏（摸鱼模式）食物数量上限
+  const FOOD_CAP_MAX = 50;       // 大屏（摸鱼模式）食物数量上限
   const foodCap = () => snakeMax ? FOOD_CAP_MAX : FOOD_CAP_SMALL;
   let snakeMax = false;          // 是否处于大屏摸鱼模式（提前声明，供 foodCap 读取）
   const FOOD_PER_TICK = 2;       // 定时器每次触发增加的食物数量（模式1/2）
@@ -7445,6 +7678,7 @@ linksEl.addEventListener('change', () => {
   const ARENA_BOT_SPEED_MIN = ARENA_BOT_SPEED_TIERS[0][0];
   const ARENA_BOT_SPEED_MAX = ARENA_BOT_SPEED_TIERS[2][1];
   const ARENA_END_DELAY = 4500;          // game over / 获胜后停留时长（像素风结算画面），之后自动重开
+  const ARENA_END_WATCHDOG_FRAMES = 600; // 结算停留帧数上限（约 10 秒 @60fps）：时间戳异常时的兜底，防止永久卡在结算画面
   // 6 条 PC 蛇的 CSS 配色变量名与兜底色（与上面暗色主题一致）
   const ARENA_BOT_COLORS = [
     ['--snake-p1-a', '--snake-p1-b', '#fb923c', '#ea580c'],
@@ -7514,6 +7748,7 @@ linksEl.addEventListener('change', () => {
   const userIdleMs = () => snakeMax ? USER_IDLE_MAX : USER_IDLE_SMALL;
   let cols = 0, rows = 0, snake = [], dir = { x: 1, y: 0 }, foods = [];
   let score = 0, manualScore = 0, alive = true, running = false, raf = 0, acc = 0, lastTs = 0;
+  let lastFrameBeatAt = 0;      // 帧循环心跳时间戳：由帧循环本身刷新，独立定时器据此检测帧链是否意外中断（终极防卡死）
   let paused = false;            // 暂停开关：暂停时冻结推进（P 键切换，再次按恢复）
   let pauseStartedAt = 0;        // 本次暂停开始时间（performance.now 基准），用于恢复时平移各计时基准
   // 模式6 生命游戏：交互性冻结演化（不显示"已暂停"遮罩，与全局 paused 独立）
@@ -7573,6 +7808,7 @@ linksEl.addEventListener('change', () => {
   let arenaOver = false;         // 模式3 是否已分出胜负（game over / 获胜）
   let arenaOverWin = false;      // true=玩家获胜，false=玩家失败（game over）
   let arenaOverAt = 0;           // 分出胜负的时间戳，用于延时自动重开
+  let settleFrames = 0;          // 结算停留的帧计数看门狗：不依赖时间戳，防止 arenaOverAt 异常时永久卡在结算画面
   // 模式4 俄罗斯方块：状态封装为实例，主游戏与右侧 AI 对手各持一份、互不干扰。
   // createTetris() 为工厂函数（声明提升到本作用域，下方实例化时其依赖的常量均已就绪）。
   const TET_AI_IDLE = 4000;      // 手动后多久无操作交给 AI
@@ -7847,6 +8083,13 @@ linksEl.addEventListener('change', () => {
       blurAfterChange(bomberLevelSelEl);
     });
   }
+  // 炸弹人「💣 遥控引爆」按钮：等同 F 键引爆所有遥控炸弹。仅在持有遥控道具且场上已有我方遥控炸弹时可按。
+  if (bomberRemoteBtnEl) bomberRemoteBtnEl.addEventListener('click', () => {
+    if (gameMode !== 18 || !bomber.player || !bomber.player.remote) return;
+    if (!bomber.bombs.some(b => b.team === 'p' && b.remote && !b.dead)) return;
+    bomber.onKey({ key: 'f', preventDefault() {} });
+    blurAfterChange(bomberRemoteBtnEl);
+  });
   // 「随机生成关卡」按钮：点击生成一个全新的随机关卡（脱离 1~999 序列，可无限生成）
   if (sokoRandomBtnEl) sokoRandomBtnEl.addEventListener('click', () => {
     sokoban.loadRandom();
@@ -7976,6 +8219,19 @@ linksEl.addEventListener('change', () => {
     rows = Math.max(4, Math.floor(h / CELL));
   }
 
+  // 仅同步画布的像素尺寸与 DPR 变换，不重算 cols/rows —— 专供窗口 resize 使用。
+  // 改变屏幕大小不应重置任何游戏：贪吃蛇保持原逻辑网格（避免 cols/rows 变小让蛇越界撞墙），
+  // 其余游戏（方块/2048/生命/各 arcade）绘制每帧按 clientWidth 自适应，像素尺寸同步后天然生效。
+  function syncCanvasForResize() {
+    if (!canvas || !ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
   // 在所有空格中挑一个不与蛇身、其它食物重叠的位置
   function randomFreeCell() {
     const occupied = (x, y) =>
@@ -8004,7 +8260,7 @@ linksEl.addEventListener('change', () => {
     for (let i = 0; i < n; i++) if (!addFood()) break; // 空格用尽则停止
   }
 
-  // 坦克「选关 / 无尽战场」与「AI 队员」控件：仅坦克模式(内部 17)显示。
+  // 坦克「选关 / 无尽战场」与「AI 坦克」控件：仅坦克模式(内部 17)显示。
   // 独立同步函数，避免 updateScore 各模式分支提前 return（以及 switchMode 对模式 3/4/5
   // 不调用 updateScore）时漏掉隐藏，导致切到其它游戏后控件仍残留在信息条上。
   function syncTankCtlUI() {
@@ -8171,7 +8427,7 @@ linksEl.addEventListener('change', () => {
         freecellThemeSelEl.hidden = (gameMode !== 23);
         if (gameMode === 23 && freecellThemeSelEl.value !== String(freecell.theme)) freecellThemeSelEl.value = String(freecell.theme);
       }
-      // 坦克(17)选关/AI 队员：显隐已由开头 syncTankCtlUI 统一处理，这里只回显控件当前值
+      // 坦克(17)选关/AI 坦克：显隐已由开头 syncTankCtlUI 统一处理，这里只回显控件当前值
       if (tankLevelSelEl) {
         if (gameMode === 17) refreshArcadeLevelSel(tankLevelSelEl, tank, true, '无尽战场');
       }
@@ -8179,6 +8435,12 @@ linksEl.addEventListener('change', () => {
       if (bomberLevelSelEl) {
         bomberLevelSelEl.hidden = (gameMode !== 18);
         if (gameMode === 18) refreshArcadeLevelSel(bomberLevelSelEl, bomber);
+      }
+      // 炸弹人遥控引爆按钮：仅持有遥控道具时显示；场上已有我方遥控炸弹才可点，否则灰色禁用。
+      if (bomberRemoteBtnEl) {
+        const hasRemote = (gameMode === 18 && bomber.player && bomber.player.remote);
+        bomberRemoteBtnEl.hidden = !hasRemote;
+        if (hasRemote) bomberRemoteBtnEl.disabled = !bomber.bombs.some(b => b.team === 'p' && b.remote && !b.dead);
       }
       if (arcadeInfoEl) {
         // 固定结构：.ai-pre + 关卡下拉框(仅推箱子) + .ai-text(动态状态) + .ai-tip(可点击提示)。
@@ -8939,6 +9201,7 @@ linksEl.addEventListener('change', () => {
     arenaOver = true;
     arenaOverWin = win;
     arenaOverAt = performance.now();
+    settleFrames = 0;
     draw();
   }
   function arenaCheckEnd() {
@@ -9060,7 +9323,7 @@ linksEl.addEventListener('change', () => {
       if (opts.showTips) {
         ctx.fillStyle = cssVar('--muted-2', '#7d8898');
         ctx.font = '10px system-ui, sans-serif';
-        const tips = ['←→ 移动', '↑ 旋转', '↓ 软降', '空格 硬降', 'A 交还电脑'];
+        const tips = ['←→/点两侧 横移', '↑/点中上 旋转', '↓/点底5行 硬降', '拖动 左右移动', '空格 硬降', 'A 交还电脑'];
         tips.forEach((t, i) => ctx.fillText(t, nx, oy + boardH - 77 + i * 15));
       }
     }
@@ -9126,7 +9389,7 @@ linksEl.addEventListener('change', () => {
 
     // ---- 操作提示（最下方，字体增大）----
     const tipFont = 13, tipLine = 20;
-    const tips = ['←→ 移动', '↑ 旋转', '↓ 软降', '空格 硬降', 'A 交还电脑'];
+    const tips = ['←→/点两侧 横移', '↑/点中上 旋转', '↓/点底5行 硬降', '拖动 左右移动', '空格 硬降', 'A 交还电脑'];
     let ty = oy + boardH - tips.length * tipLine - 2;
     ctx.textAlign = 'left';
     ctx.fillStyle = cssVar('--muted-2', '#7d8898');
@@ -9171,18 +9434,18 @@ linksEl.addEventListener('change', () => {
   // 数值彩色 <b> 标签的公共拼接 helper（供各小游戏 info 使用）
   const ab = (c, v) => '<b style="color:' + c + '">' + v + '</b>';
   const ARCADE_TIP = {
-    7: '左键翻开 · 右键插旗 · R 重开',
+    7: '单击/轻触翻开 · 右键或长按插旗 · R 重开',
     8: '空格/↑/点击 拍翅 · R 重开',
     9: '点击落子 · R 重开',
     10: '←→/鼠标 移动 · 空格 射击 · R 重开',
     11: '点击落子翻转 · R 重开',
-    12: '方向键/WASD 移动 · R 随机换关',
+    12: '方向键移动 · R 随机换关',
     13: '鼠标挡板 · 点击发球 · R 重开',
     14: '点击格子 · 数字键填入 · R 换一局',
     15: '点击选中 · 隔格跳吃 · R 重开',
-    16: '方向键/WASD 移动 · R 重开',
-    17: '方向/WASD 移动 · 空格开火 · P: 火力 S: 速度 K: 钢甲 I: 铁壁 D: 双子弹 · R 重开',
-    18: '方向/WASD 移动 · 空格放弹 · F: 引爆遥控 · R 重开',
+    16: '方向键移动 · R 重开',
+    17: '方向键 · 鼠标单击外侧走一格/点坦克开火 · 长按外侧连续移动/坦克内连射不移(移出则移动) · 空格开火 · A: 电脑接管 · P: 火力 S: 速度 K: 钢甲 I: 铁壁 D: 双子弹 · R 重开',
+    18: '方向键或按住移动(方向跟随指针) · 空格/点自己放弹 · 点炸弹/F 引爆遥控 · A: 电脑接管 · R 重开',
     20: '点击方块/方向键 移动 · 复原数字 · R 重新打乱',
     21: '点击棋子/方向键 移动 · 送曹操出关 · R 重开',
     22: 'R 重开',
@@ -9235,11 +9498,240 @@ linksEl.addEventListener('change', () => {
         ctx.fillText(tip, w / 2, 3);
         ctx.restore();
       }
+      // 电脑接管时不显示额外提示文字（A 键接管状态仅在操作提示中说明）
     }
   }
   function arcadeKey(e) { const g = arcadeCur(); return !!(g && g.onKey && g.onKey(e)); }
   function arcadeKeyUp(e) { const g = arcadeCur(); if (g && g.onKeyUp) g.onKeyUp(e); }
   function arcadePointer(type, x, y, button) { const g = arcadeCur(); return !!(g && g.onPointer && g.onPointer(type, x, y, button)); }
+
+  /* ===== 鼠标 / 触屏统一手势层 =====
+   * 把原生 pointer 事件解析成语义手势：tap(单击) / dbl(双击第二下) / long(长按) / drag(拖动)。
+   * 双击的第一下会先作为 tap 生效（承担转向/移动），第二下才发 dbl（加速/射击/遥控），
+   * 从而避免"单击与双击互相干扰"的副作用。仅对下列 6 款游戏启用，其余小游戏沿用原 onPointer('down')。 */
+  const GEST = { dblMs: 340, longMs: 480, slop: 14, dragMin: 26 };
+  const gp = { active: false, t0: 0, x0: 0, y0: 0, lastX: 0, lastY: 0, moved: false, longFired: false,
+               timer: 0, button: 0, lastTapT: 0, lastTapX: 0, lastTapY: 0 };
+  const isGestureMode = (m) =>
+    m === 1 || m === 2 || m === 3 || m === 19 || m === 4 || m === 5 || m === 7 || m === 17 || m === 18;
+  function routeGesture(kind, x, y, button, extra) {
+    if (isArcade(gameMode)) {
+      const g = arcadeCur();
+      return !!(g && g.onPointer && g.onPointer(kind, x, y, button, extra));
+    }
+    if (gameMode === 1 || gameMode === 2 || gameMode === 3 || gameMode === 19) return snakePointer(kind, x, y);
+    if (gameMode === 4) return tetPointer(kind, x, y, button, extra);
+    if (gameMode === 5) return g2048Pointer(kind, x, y, button, extra);
+    return false;
+  }
+  function gestureFire(kind, x, y, button, extra) {
+    const hit = routeGesture(kind, x, y, button, extra);
+    if (hit) { updateScore(); draw(); }
+    return hit;
+  }
+  let tetDragRefX = null;   // 俄罗斯方块按住拖动：已换算成方块格数的累计水平位移基准
+  function gestureDown(x, y, button) {
+    gp.active = true; gp.x0 = x; gp.y0 = y; gp.lastX = x; gp.lastY = y; gp.t0 = performance.now();
+    gp.moved = false; gp.longFired = false; gp.button = button;
+    tetDragRefX = null;                              // 每次按下重置拖动基准
+    // 坦克(17)/炸弹人(18)：按下即触发 down——坦克外立即朝指针方向走一格/坦克内开火，放弹同理。
+    if (gameMode === 17 || gameMode === 18) gestureFire('down', x, y, button);
+    clearTimeout(gp.timer);
+    gp.timer = setTimeout(() => {
+      if (!gp.active) return;
+      // 坦克(17)：长按按「按住时长」判定，不因拖动取消——这样「长按坦克内→移出坦克」能在 480ms 后确认持续模式。
+      // 携带最后指针坐标(lastX/lastY)，让 long 时按指针当前所在位置(坦克内/外)决定连射还是移动。
+      if (gameMode === 17) { gp.longFired = true; gestureFire('long', gp.lastX, gp.lastY, gp.button); }
+      else if (!gp.moved) { gp.longFired = true; gestureFire('long', gp.x0, gp.y0, gp.button); }
+    }, GEST.longMs);
+  }
+  function gestureMove(x, y) {
+    if (!gp.active) return;
+    gp.lastX = x; gp.lastY = y;                       // 记录最新指针，供坦克 long 确认时使用
+    if (!gp.moved && Math.hypot(x - gp.x0, y - gp.y0) > GEST.slop) {
+      gp.moved = true;
+      if (gameMode !== 17) clearTimeout(gp.timer);    // 坦克不因拖动取消长按定时器
+    }
+    // 俄罗斯方块：按住游戏区拖动 → 实时左右移动方块（按格宽换算，见 tetPointer 的 dragmove）。
+    if (gp.moved && gameMode === 4) gestureFire('dragmove', x, y, gp.button, { dx: x - gp.x0, dy: y - gp.y0 });
+    // 坦克/炸弹人：按住期间鼠标移动 → 实时更新指针坐标（坦克据此在坦克内/外之间切换连射与移动）。
+    if (gameMode === 17 || gameMode === 18) gestureFire('move', x, y, gp.button);
+  }
+  function gestureCancel() {
+    // 坦克/炸弹人：按下即移动，抬手/取消必须通知停止，否则会一直走
+    if (gp.active && gameMode === 17) gestureFire('up', gp.x0, gp.y0, gp.button);
+    else if (gp.active && gameMode === 18) gestureFire('up', gp.x0, gp.y0, gp.button);
+    else if (gp.active && gp.longFired) gestureFire('longend', gp.x0, gp.y0, gp.button);
+    gp.active = false; clearTimeout(gp.timer);
+  }
+  function gestureUp(x, y) {
+    if (!gp.active) return;
+    gp.active = false; clearTimeout(gp.timer);
+    // 坦克(17)：回传 tap（未达长按且未拖动）供游戏层区分单击/长按收尾；全程无双击（不派发 dbl）。
+    if (gameMode === 17) {
+      const tap = !gp.longFired && !gp.moved;
+      gestureFire('up', x, y, gp.button, { tap });
+      return;
+    }
+    // 炸弹人(18)：按下即放弹/移动，抬手只发 up 停止移动（遥控引爆在 down 里按炸弹格处理）；无双击
+    if (gameMode === 18) { gestureFire('up', x, y, gp.button); return; }
+    if (gp.longFired) { gestureFire('longend', x, y, gp.button); return; }   // 长按抬手：通知游戏停止持续动作
+    if (gp.moved || Math.hypot(x - gp.x0, y - gp.y0) > GEST.slop) {
+      const dx = x - gp.x0, dy = y - gp.y0;
+      if (Math.hypot(dx, dy) >= GEST.dragMin) {
+        const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u');
+        gestureFire('drag', x, y, gp.button, { dx, dy, dir });
+      }
+      return;
+    }
+    const now = performance.now();
+    const dbl = now - gp.lastTapT < GEST.dblMs && Math.hypot(x - gp.lastTapX, y - gp.lastTapY) < GEST.slop;
+    gp.lastTapT = now; gp.lastTapX = x; gp.lastTapY = y;
+    gestureFire(dbl ? 'dbl' : 'tap', x, y, gp.button);
+  }
+  // 点击落点相对起点/实体求主导方向：斜向取较大分量；两分量接近则返回 null（无效输入）。
+  function dominantDir(dx, dy) {
+    const ax = Math.abs(dx), ay = Math.abs(dy), mx = Math.max(ax, ay);
+    if (mx < 1e-6 || Math.abs(ax - ay) < 0.45 * mx) return null;
+    return ax > ay ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);   // VEC: 上0 右1 下2 左3
+  }
+
+  /* ---- 贪吃蛇鼠标/触屏 ---- */
+  // 与键盘方向键完全共用的方向处理：同向连点加速、反向减速（不掉头）、垂直转向。
+  function snakeApplyDir(d, repeat) {
+    userControl = true;
+    lastUserInputAt = performance.now();
+    const same = (d.x === dir.x && d.y === dir.y);
+    const opposite = (d.x === -dir.x && d.y === -dir.y);
+    if (same) {
+      if (!repeat) {
+        sameDirRun++;
+        if (sameDirRun >= 2) { speed = Math.max(SPEED_MIN, speed - SPEED_STEP); sameDirRun = 0; }
+      }
+    } else if (opposite) {
+      speed = Math.min(SPEED_MAX, speed + SPEED_STEP);
+      sameDirRun = 0;
+    } else {
+      dir = d; sameDirRun = 0;
+    }
+  }
+  const SNAKE_VEC = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
+  function snakePointer(kind, x, y) {
+    if (kind !== 'tap' && kind !== 'dbl') return false;
+    if (!snake || !snake.length) return false;
+    const head = snake[0];
+    const dx = x - (head.x + 0.5) * CELL, dy = y - (head.y + 0.5) * CELL;
+    // 双击第二下：点在前进方向一侧→加速，点在身后一侧→减速；不再改变方向。
+    if (kind === 'dbl') {
+      const along = dx * dir.x + dy * dir.y;
+      if (Math.abs(along) < CELL * 0.6) return false;
+      if (along > 0) { speed = Math.max(SPEED_MIN, speed - SPEED_STEP); sameDirRun = 0; userControl = true; lastUserInputAt = performance.now(); }
+      else { speed = Math.min(SPEED_MAX, speed + SPEED_STEP); sameDirRun = 0; userControl = true; lastUserInputAt = performance.now(); }
+      return true;
+    }
+    // 单击：按点击点相对蛇头的主方向转向（或同向加速/反向减速）
+    const idx = dominantDir(dx, dy);
+    if (idx === null) return false;
+    snakeApplyDir(SNAKE_VEC[idx], false);
+    return true;
+  }
+
+  /* ---- 俄罗斯方块鼠标/触屏（新控制方式）----
+   * ① 单击中上部（棋盘主体）→ 旋转；② 点棋盘左/右侧一带 → 横移一格；
+   * ③ 点棋盘最下方五行 → 直接硬降到底；④ 按住游戏区左右拖动 → 按格宽实时横移方块。
+   * 布局换算与 drawTetris() 一致。 */
+  function tetPointer(kind, x, y, button, extra) {
+    const g = tetMain;
+    if (!g || g.over || !g.cur) return false;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const dual = tetRivalOn && tetWide();
+    let cell, ox, oy, boardW, boardH;
+    if (dual) {
+      cell = Math.max(5, Math.floor(Math.min((h - 12) / TET_ROWS, (w - 24) / (TET_COLS * 2 + 12))));
+      boardW = TET_COLS * cell; boardH = TET_ROWS * cell;
+      const nextW = Math.max(5, Math.floor(cell * 0.7)) * 4;
+      const infoW = Math.max(70, nextW + 32);
+      const totalW = infoW + boardW * 2;
+      ox = Math.floor((w - totalW) / 2); oy = Math.floor((h - boardH) / 2);
+    } else {
+      cell = Math.max(6, Math.floor(Math.min((h - 16) / TET_ROWS, (w - 70) / (TET_COLS + 5))));
+      boardW = TET_COLS * cell; boardH = TET_ROWS * cell;
+      ox = Math.floor((w - boardW - 46) / 2); oy = Math.floor((h - boardH) / 2);
+    }
+    const gx = (x - ox) / cell, gy = (y - oy) / cell;
+
+    // ④ 按住拖动：按累计水平位移换算成格数增量，实时左右移动方块
+    if (kind === 'dragmove') {
+      if (!extra || typeof extra.dx !== 'number') return false;
+      const cellsMoved = Math.trunc(extra.dx / cell);
+      if (tetDragRefX === null) { tetDragRefX = cellsMoved; return false; }
+      const delta = cellsMoved - tetDragRefX;
+      tetDragRefX = cellsMoved;
+      if (!delta) return false;
+      g.ai = false; g.lastInputAt = performance.now();
+      const step = delta > 0 ? 1 : -1;
+      let moved = false;
+      for (let i = 0; i < Math.abs(delta); i++) if (g.move(step)) moved = true;
+      return moved;
+    }
+    if (kind !== 'tap') return false;
+    const inBoard = gx >= 0 && gx < TET_COLS && gy >= 0 && gy < TET_ROWS;
+    if (!inBoard) return false;
+    g.ai = false; g.lastInputAt = performance.now();   // 玩家接管
+    // ③ 最下方五行 → 直接硬降到底
+    if (gy >= TET_ROWS - 5) { g.hardDrop(); return true; }
+    // ② 左/右侧一带（各占约 2 格宽）→ 横移一格
+    if (gx < 2) { g.move(-1); return true; }
+    if (gx >= TET_COLS - 2) { g.move(1); return true; }
+    // ① 中上部主体 → 旋转
+    g.rotate(); return true;
+  }
+
+  /* ---- 2048 鼠标/触屏 ----
+   * ① 点击游戏区四条边（左/右/上/下边缘带）代替方向键；四个角不动作。
+   * ② 拖动仍按主方向移动（保留原手势）。布局与 draw2048() 一致。 */
+  function g2048Pointer(kind, x, y, button, extra) {
+    const g = g2048;
+    if (!g || g.over) return false;
+    if (g.won && !g.keepPlaying) return false;
+    // ② 拖动：按主方向移动
+    if (kind === 'drag' && extra && extra.dir) {
+      const MV = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] };
+      const mv = MV[extra.dir];
+      if (!mv) return false;
+      return g.move(mv[0], mv[1]);
+    }
+    if (kind !== 'tap') return false;
+    // ① 点击四边：算出玩家盘正方形区域，按点击点相对四条边的距离取最近边；角区不动作。
+    const w = canvas.clientWidth, h = canvas.clientHeight, pad = 8;
+    const dual = tetRivalOn && tetWide();
+    let ox, oy, bw;
+    if (dual) {
+      const infoW = Math.max(64, Math.floor(Math.min(w, h) * 0.13));
+      const cell = Math.max(6, Math.floor(Math.min((h - pad * 2) / G2048_SIZE, (w - pad * 2 - infoW) / (G2048_SIZE * 2))));
+      bw = cell * G2048_SIZE;
+      const totalW = bw * 2 + infoW;
+      ox = Math.floor((w - totalW) / 2); oy = Math.floor((h - bw) / 2);
+    } else {
+      const avail = Math.min(w - pad * 2, h - pad * 2);
+      const cell = Math.floor(avail / G2048_SIZE);
+      bw = cell * G2048_SIZE;
+      ox = Math.floor((w - bw) / 2), oy = Math.floor((h - bw) / 2);
+    }
+    const lx = x - ox, ly = y - oy;
+    if (lx < 0 || lx > bw || ly < 0 || ly > bw) return false;   // 棋盘外不响应（含四角外的间隙）
+    const band = bw * 0.26;                       // 边缘带宽：占棋盘约 1/4
+    const nearL = lx < band, nearR = lx > bw - band;
+    const nearT = ly < band, nearB = ly > bw - band;
+    // 四个角（横纵同时命中边缘带）→ 不动作
+    if ((nearL || nearR) && (nearT || nearB)) return false;
+    if (nearL) return g.move(-1, 0);
+    if (nearR) return g.move(1, 0);
+    if (nearT) return g.move(0, -1);
+    if (nearB) return g.move(0, 1);
+    return false;                                  // 中心区不动作
+  }
+
   function arcadeInfo() {
     const g = arcadeCur(); if (!g) return '';
     return g.info ? g.info() : '';
@@ -9362,15 +9854,21 @@ linksEl.addEventListener('change', () => {
       floodOpen(x, y);
       checkWin();
     };
+    const toggleFlag = (cx, cy) => {
+      const c = at(cx, cy);
+      if (c.open) return false;
+      c.flag = !c.flag; st.flags += c.flag ? 1 : -1;
+      return true;
+    };
     st.onPointer = (type, x, y, button) => {
-      if (type !== 'down' || st.over || back.hidden) return false;
+      // 手势层：tap=单击点开（右键仍插旗），long=长按标记；兼容原 down 语义
+      if (type !== 'tap' && type !== 'long' && type !== 'down') return false;
+      if (st.over || back.hidden) return false;
       const cx = Math.floor((x - st.ox) / st.cell), cy = Math.floor((y - st.oy) / st.cell);
       if (cx < 0 || cy < 0 || cx >= st.cols || cy >= st.rows) return false;
-      const c = at(cx, cy);
-      if (button === 2) {
-        if (c.open) return false;
-        c.flag = !c.flag; st.flags += c.flag ? 1 : -1;
-      } else openAt(cx, cy);
+      if (type === 'long') return toggleFlag(cx, cy);
+      if (button === 2) return toggleFlag(cx, cy);
+      openAt(cx, cy);
       return true;
     };
     st.tick = (dt, now) => {
@@ -9483,7 +9981,7 @@ linksEl.addEventListener('change', () => {
       if (st.over) return;
       st.vy = FLAP; st.started = true; st.flapFx = performance.now();
     };
-    st.onKey = (e) => { if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); flap(); return true; } return false; };
+    st.onKey = (e) => { if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); flap(); return true; } return false; };
     st.onPointer = (type, x, y, button) => { if (type === 'down' && button !== 2) { flap(); return true; } return false; };
     st.tick = (dt, now) => {
       if (st.over) { if (now - st.overAt >= 1600) st.reset(); return true; }
@@ -9723,8 +10221,8 @@ linksEl.addEventListener('change', () => {
       st.shootAt = now; st.bullets.push({ x: st.px + st.pw / 2, y: st.py });
     };
     st.onKey = (e) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { st.dir = -1; st.started = true; return true; }
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { st.dir = 1; st.started = true; return true; }
+      if (e.key === 'ArrowLeft') { st.dir = -1; st.started = true; return true; }
+      if (e.key === 'ArrowRight') { st.dir = 1; st.started = true; return true; }
       if (e.key === ' ') { e.preventDefault(); shoot(performance.now()); return true; }
       return false;
     };
@@ -10252,8 +10750,7 @@ linksEl.addEventListener('change', () => {
       return true;
     };
     st.onKey = (e) => {
-      const M = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0],
-                  w: [0,-1], s: [0,1], a: [-1,0], d: [1,0] };
+      const M = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0] };
       const m = M[e.key];
       return m ? move(m[0], m[1]) : false;
     };
@@ -10693,9 +11190,8 @@ linksEl.addEventListener('change', () => {
       // 数字键 1-9 直接填入当前选中格（全局切游戏快捷键在数独内已让位）
       if (/^[1-9]$/.test(e.key)) { st.put(parseInt(e.key, 10)); return true; }
       if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { st.put(0); return true; }
-      // 方向键 / WASD 移动选中格
-      const M = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0],
-                  w: [0,-1], s: [0,1], a: [-1,0], d: [1,0] };
+      // 方向键移动选中格
+      const M = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0] };
       const m = M[e.key];
       if (m) {
         if (st.sel < 0) st.sel = 40;
@@ -11036,7 +11532,7 @@ linksEl.addEventListener('change', () => {
     };
     st.onKey = (e) => {
       if (st.won) return false;
-      const K = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1], a:[-1,0], d:[1,0], w:[0,-1], s:[0,1] };
+      const K = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1] };
       const d = K[e.key];
       return d ? moveBlank(d[0], d[1]) : false;
     };
@@ -11300,7 +11796,7 @@ linksEl.addEventListener('change', () => {
     };
     st.onKey = (e) => {
       if (st.won) return false;
-      const K = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1], a:[-1,0], d:[1,0], w:[0,-1], s:[0,1] };
+      const K = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1] };
       const d = K[e.key];
       if (!d) return false;
       // 有选中块：精确移动它
@@ -11469,8 +11965,7 @@ linksEl.addEventListener('change', () => {
       return path.reverse();
     };
     st.onKey = (e) => {
-      const M = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0],
-                  w: [0,-1], s: [0,1], a: [-1,0], d: [1,0] };
+      const M = { ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0] };
       const m = M[e.key];
       return m ? step(m[0], m[1]) : false;
     };
@@ -11674,10 +12169,10 @@ linksEl.addEventListener('change', () => {
       return rows;
     };
     const VEC = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // 上 右 下 左
-    const keyDir = k => (k === 'ArrowUp' || k === 'w' || k === 'W') ? 0 :
-                        (k === 'ArrowRight' || k === 'd' || k === 'D') ? 1 :
-                        (k === 'ArrowDown' || k === 's' || k === 'S') ? 2 :
-                        (k === 'ArrowLeft' || k === 'a' || k === 'A') ? 3 : -1;
+    const keyDir = k => (k === 'ArrowUp') ? 0 :
+                        (k === 'ArrowRight') ? 1 :
+                        (k === 'ArrowDown') ? 2 :
+                        (k === 'ArrowLeft') ? 3 : -1;   // 仅方向键；A 键改作「电脑接管玩家坦克」
     const BASE_X = 7, BASE_Y = 14;
     // 己方出生在城堡两侧最底部：紧贴外墙左右、位于最后一行 (5,14)/(9,14)，外墙保持完整
     const PLAYER_SPAWN = { x: 5.5, y: 14.5 }, ALLY_SPAWN = { x: 9.5, y: 14.5 };
@@ -11715,10 +12210,13 @@ linksEl.addEventListener('change', () => {
       return TANK_TYPES[0];
     };
     // 生命系统已移除：击毁后固定 2 秒重生（无限），失败条件仅为基地被毁
-    const st = { level: 1, unlocked: 1, cleared: 0, score: 0, power: 1, speed: 4.6, steelShield: false,
+    const st = { level: 1, unlocked: 1, cleared: 0, score: 0, power: 1, speed: 4.6, steelShield: false, doubleShot: false,
                  over: false, clear: false, overAt: 0, hitAt: 0, ironUntil: 0, ironCells: [], allyOn: false, ally: null,
                  grid: null, player: null, enemies: [], bullets: [], booms: [], items: [],
-                 spawned: 0, spawnTotal: 0, spawnAt: 0, pressed: [], dir: 0, randomMode: false, randomSeed: 0 };
+                 spawned: 0, spawnTotal: 0, spawnAt: 0, pressed: [], dir: 0, randomMode: false, randomSeed: 0,
+                 playerAI: false, aiAt: 0, ptrDown: false, ptrSelf: false, longMode: false, fireHold: false, stepDist: 0 };
+    // 鼠标状态：ptrDown 按下中 / ptrSelf 指针当前是否在坦克内（down/move 时更新）/ longMode 已进入长按 /
+    //          fireHold 指针在坦克内连射 / stepDist 单击待走格数（>0 时 tick 走满一格自动停）
     const buildMap = () => {
       // 固定关卡：直接取 FC 经典对应关卡布局（1~35 关逐一对应，36~100 关循环复用这 35 张原版地图）。
       // 原版 13×13 地图逐格嵌入本作 15×15 网格的中间 13 列(x=1..13)与上部 13 行(y=0..12)；
@@ -11756,6 +12254,48 @@ linksEl.addEventListener('change', () => {
       }
       return cells;
     };
+    // 城堡区域（城堡本体 + 四周砖墙）：AI 禁止向此区域射击，避免自毁基地或拆掉护卫墙
+    const isBaseArea = (x, y) => x >= BASE_X - 1 && x <= BASE_X + 1 && y >= BASE_Y - 1 && y <= BASE_Y;
+    // AI 弹道是否正对城堡区域：水平弹道落在基地相邻两行、垂直弹道落在基地相邻三列，且区域位于前进方向前方
+    const fireHitsBaseArea = (t) => {
+      const [fx, fy] = VEC[t.dir], cx = Math.floor(t.x), cy = Math.floor(t.y);
+      if (fx !== 0 && (cy === BASE_Y || cy === BASE_Y - 1)) {
+        for (let bx = BASE_X - 1; bx <= BASE_X + 1; bx++) if ((bx + 0.5 - t.x) * fx > 0) return true;
+      }
+      if (fy !== 0 && cx >= BASE_X - 1 && cx <= BASE_X + 1) {
+        for (let by = BASE_Y - 1; by <= BASE_Y; by++) if ((by + 0.5 - t.y) * fy > 0) return true;
+      }
+      return false;
+    };
+    // AI 通用目标选择（AI 坦克 / A 键接管的玩家坦克共用）：回防 > 抢道具 > 追敌
+    const aiTarget = (t) => {
+      // 回防：敌人逼近城堡（曼哈顿距离 <= 5）时，优先拦截离城堡最近的那个
+      let guard = null, gd = Infinity;
+      for (const en of st.enemies) if (en.alive) {
+        const d = Math.abs(en.x - (BASE_X + 0.5)) + Math.abs(en.y - (BASE_Y + 0.5));
+        if (d <= 5 && d < gd) { gd = d; guard = en; }
+      }
+      if (guard) return { x: guard.x, y: guard.y };
+      // 抢道具：场上有道具时优先拾取最近的
+      let item = null, id = Infinity;
+      for (const it of st.items) if (!it.taken) {
+        const d = Math.abs(it.x + 0.5 - t.x) + Math.abs(it.y + 0.5 - t.y);
+        if (d < id) { id = d; item = it; }
+      }
+      if (item) return { x: item.x + 0.5, y: item.y + 0.5 };
+      // 追敌：最近敌人
+      let best = null, bd = Infinity;
+      for (const en of st.enemies) if (en.alive) {
+        const d = Math.abs(en.x - t.x) + Math.abs(en.y - t.y);
+        if (d < bd) { bd = d; best = en; }
+      }
+      return best ? { x: best.x, y: best.y } : null;
+    };
+    const aiDirTo = (t, target) => {
+      const ddx = target.x - t.x, ddy = target.y - t.y;
+      return Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 1 : 3) : (ddy > 0 ? 2 : 0);
+    };
+    const AI_FIRE_CD = 400;   // AI 开火冷却（每帧按此冷却尝试开火，比旧版每次决策才开火更频繁）
     // 激活铁壁：外墙格无论原本是砖墙还是已被击毁的缺口，都临时变成钢墙（自动补齐缺失的墙），
     // 记录每格原类型，20 秒后按原类型恢复；持续期内被击穿的钢墙到期不再复原。
     const activateIron = (now) => {
@@ -11774,45 +12314,68 @@ linksEl.addEventListener('change', () => {
     // 玩家出生在城堡左侧最底部、默认朝上(dir=0)；power=火力等级(1 起)
     // 火力/速度从 st 读取，便于选关/重开时恢复已保存数值；击毁重生时归最低
     const newPlayer = () => ({ x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, dir: 0, team: 'p', alive: true, fireAt: 0,
-                               speed: st.speed, power: st.power, double: false, respawnAt: 0, ty: 'player' });
-    // AI 队员：己方阵营(team='p')的自动坦克，出生在城堡右侧最底部；随过关数增加决策间隔变长
+                               speed: st.speed, power: st.power, double: !!st.doubleShot, respawnAt: 0, ty: 'player' });
+    // AI 坦克：己方阵营(team='p')的自动坦克，出生在城堡右侧最底部；随过关数增加决策间隔变长
     // ALLY_MIN = AI 的最小参数基线：火力与玩家下限一致(1)、AI 基础速度 2.4（低于玩家 4.6，避免抢戏）、血量回满(3)、道具全无
     const ALLY_MIN = { power: 1, speed: 2.4, hp: 3 };
+    // A 键电脑接管玩家坦克时的移动速度：与 AI 坦克一致（不再沿用玩家 4.6~7.2 的高速）
+    const AI_TAKEOVER_SPEED = ALLY_MIN.speed;
     const newAlly = () => ({ x: ALLY_SPAWN.x, y: ALLY_SPAWN.y, dir: 0, team: 'p', alive: true, isAlly: true,
                              fireAt: 0, aiAt: 0, speed: ALLY_MIN.speed, power: ALLY_MIN.power, hp: ALLY_MIN.hp, steel: false, double: false, respawnAt: 0, ty: 'ally' });
     // 被击毁瞬间立即把参数归最小（不必等 2 秒重生）：清除拾取到的火力/速度增益与钢甲/双子弹
     const resetAllyParams = (a) => { a.power = ALLY_MIN.power; a.speed = ALLY_MIN.speed; a.steel = false; a.double = false; };
-    // AI 队员行为：追踪最近敌人、转向并开火；卡住时换方向；被击毁 2 秒后自动重生
+    // AI 坦克行为：追踪最近敌人、转向并开火；卡住时换方向；被击毁 2 秒后自动重生
     const updateAlly = (dt, now) => {
       const a = st.ally;
       if (!a) return;
       if (!a.alive) {
-        if (now >= a.respawnAt) st.ally = newAlly();   // 重生：同样从 ALLY_MIN 最小参数开始
+        if (now >= a.respawnAt) {
+          st.ally = newAlly();   // 重生：同样从 ALLY_MIN 最小参数开始
+          // 出生点若被玩家/敌人占据，就近避开，杜绝同格卡死
+          const sp = findFreeSpawn(ALLY_SPAWN.x, ALLY_SPAWN.y, st.ally);
+          st.ally.x = sp.x; st.ally.y = sp.y;
+        }
         return;
       }
       if (now >= a.aiAt) {
-        // 决策间隔随累计过关数增长：每关 +12%，上限 2.6 倍（AI 控制频率逐关降低）
+        // 决策间隔随累计过关数增长：每关 +12%，上限 2.6 倍（转向频率逐关降低）
         const slow = 1 + Math.min(1.6, st.cleared * 0.12);
         a.aiAt = now + (360 + Math.random() * 420) * slow;
-        let best = null, bd = Infinity;
-        for (const en of st.enemies) if (en.alive) {
-          const d = Math.abs(en.x - a.x) + Math.abs(en.y - a.y);
-          if (d < bd) { bd = d; best = en; }
-        }
-        if (best) {
-          const ddx = best.x - a.x, ddy = best.y - a.y;
-          a.dir = Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 1 : 3) : (ddy > 0 ? 2 : 0);
+        const target = aiTarget(a);   // 回防 > 抢道具 > 追敌
+        if (target) {
+          a.dir = aiDirTo(a, target);
           if (Math.random() < 0.18) a.dir = (a.dir + 1) % 4;
-          fire(a, now, 620);
         } else if (Math.random() < 0.3) a.dir = (a.dir + 1) % 4;
       }
+      fire(a, now, AI_FIRE_CD);   // 每帧按冷却尝试开火，独立于转向决策 → 开炮更频繁；fire 内禁止朝基地区域射击
       const ox = a.x, oy = a.y;
       moveTank(a, a.speed, dt);
       if (Math.abs(a.x - ox) + Math.abs(a.y - oy) < 0.0008 && Math.random() < 0.02) a.dir = (a.dir + 1) % 4;
     };
+    // A 键电脑接管玩家坦克：复用与 AI 坦克相同的「追踪最近敌人、转向开火、卡住换向」逻辑，
+    // 但作用于 st.player。任意键盘/鼠标操作会立即把 playerAI 置回 false（见 onKey/onPointer）。
+    const updatePlayerAI = (dt, now) => {
+      const p = st.player;
+      if (!p || !p.alive) return;
+      if (now >= st.aiAt) {
+        // 与 AI 坦克一致：决策间隔随累计过关数增长（每关 +12%，上限 2.6 倍），转向频率逐关降低
+        const slow = 1 + Math.min(1.6, st.cleared * 0.12);
+        st.aiAt = now + (360 + Math.random() * 420) * slow;
+        const target = aiTarget(p);   // 回防 > 抢道具 > 追敌
+        if (target) {
+          st.dir = aiDirTo(p, target);
+          if (Math.random() < 0.18) st.dir = (st.dir + 1) % 4;
+        } else if (Math.random() < 0.3) st.dir = (st.dir + 1) % 4;
+      }
+      p.dir = st.dir;
+      fire(p, now, AI_FIRE_CD);   // 每帧按冷却尝试开火，开炮更频繁；fire 内禁止朝基地区域射击
+      const ox = p.x, oy = p.y;
+      moveTank(p, AI_TAKEOVER_SPEED, dt);
+      if (Math.abs(p.x - ox) + Math.abs(p.y - oy) < 0.0008 && Math.random() < 0.02) st.dir = (st.dir + 1) % 4;
+    };
     // 进度持久化：已过关卡(unlocked)、当前关卡(level)、火力/速度、得分（生命系统已移除）
     const PKEY = 'mp_tank_progress';
-    const saveProg = () => saveProgress(PKEY, { unlocked: st.unlocked, cleared: st.cleared, level: st.level, power: st.power, speed: st.speed, steelShield: st.steelShield, score: st.score, allyOn: st.allyOn, randomMode: st.randomMode, randomSeed: st.randomSeed });
+    const saveProg = () => saveProgress(PKEY, { unlocked: st.unlocked, cleared: st.cleared, level: st.level, power: st.power, speed: st.speed, steelShield: st.steelShield, doubleShot: st.doubleShot, score: st.score, allyOn: st.allyOn, randomMode: st.randomMode, randomSeed: st.randomSeed });
     const loadProg = () => {
       const p = loadProgress(PKEY), num = (v, d, lo, hi) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
       st.unlocked = Math.max(1, num(p.unlocked, 1, 1, MAX_LEVEL));       // 固定关卡仅 1~100
@@ -11821,6 +12384,7 @@ linksEl.addEventListener('change', () => {
       st.power = num(p.power, 1, 1, 8);   // 火力上限 8：>2 破钢墙、>4 破水、>6 子弹穿透清障
       st.speed = Number.isFinite(parseFloat(p.speed)) ? Math.max(4.6, Math.min(7.2, parseFloat(p.speed))) : 4.6;
       st.steelShield = !!p.steelShield;
+      st.doubleShot = !!p.doubleShot;   // 双弹道具跨关保留标志
       st.score = num(p.score, 0, 0, 1e9);
       st.allyOn = !!p.allyOn;
       st.randomMode = !!p.randomMode;
@@ -11840,6 +12404,9 @@ linksEl.addEventListener('change', () => {
       st.player = newPlayer(); st.enemies = []; st.bullets = []; st.booms = []; st.items = [];
       st.ally = st.allyOn ? newAlly() : null;
       st.pressed = []; st.dir = 0; st.hitAt = 0;
+      // 过关/失败重开后保持 playerAI 接管（AI 继续控制新坦克）；仅清按键/鼠标跟随/连射残留。
+      // 玩家主动夺回（A 键 / 任意键盘 / 点击）已在 onKey/onPointer 中清除接管。
+      st.ptrDown = false; st.fireHold = false; st.stepDist = 0; st.longMode = false;
       st.spawnAt = performance.now() + 700;
     };
     st.reset = () => {
@@ -11850,9 +12417,9 @@ linksEl.addEventListener('change', () => {
     // 局面存档（模式17）：实时战场，保存地形/玩家/敌人/道具/数值；时间基准在恢复时重置
     st.snapshot = () => ({
       level: st.level, unlocked: st.unlocked, cleared: st.cleared, score: st.score,
-      power: st.power, speed: st.speed, steelShield: st.steelShield, allyOn: st.allyOn,
+      power: st.power, speed: st.speed, steelShield: st.steelShield, doubleShot: st.doubleShot, allyOn: st.allyOn,
       randomMode: st.randomMode, randomSeed: st.randomSeed,
-      spawned: st.spawned, spawnTotal: st.spawnTotal, dir: st.dir,
+      spawned: st.spawned, spawnTotal: st.spawnTotal, dir: st.dir, playerAI: st.playerAI,
       over: st.over, clear: st.clear,
       grid: st.grid ? st.grid.map(r => r.slice()) : null,
       player: deepCopy(st.player), ally: deepCopy(st.ally),
@@ -11863,17 +12430,20 @@ linksEl.addEventListener('change', () => {
           !d.grid.every(r => Array.isArray(r) && r.length === COLS)) return false;
       st.level = d.level | 0; st.unlocked = Math.max(1, d.unlocked | 0); st.cleared = d.cleared | 0;
       st.score = d.score | 0; st.power = d.power | 0; st.speed = d.speed || 4.6;
-      st.steelShield = !!d.steelShield; st.allyOn = !!d.allyOn;
+      st.steelShield = !!d.steelShield; st.doubleShot = !!d.doubleShot; st.allyOn = !!d.allyOn;
       st.randomMode = !!d.randomMode; st.randomSeed = d.randomSeed | 0;
       st.spawned = d.spawned | 0; st.spawnTotal = d.spawnTotal | 0; st.dir = d.dir | 0;
+      st.playerAI = !!d.playerAI;   // 恢复电脑接管状态（过关/失败重开/切换游戏来回后继续控制）
       st.over = !!d.over; st.clear = !!d.clear; st.overAt = 0;
       st.grid = d.grid.map(r => r.slice());
       st.player = d.player ? deepCopy(d.player) : newPlayer();
       st.ally = d.ally ? deepCopy(d.ally) : (st.allyOn ? newAlly() : null);
       st.enemies = deepCopy(d.enemies || []); st.items = deepCopy(d.items || []);
       st.bullets = []; st.booms = []; st.pressed = []; st.ironCells = []; st.ironUntil = 0; st.hitAt = 0;
+      st.ptrDown = false; st.ptrSelf = false; st.longMode = false; st.fireHold = false; st.stepDist = 0;   // 恢复局面时清鼠标交互残留
       const now = performance.now();
       st.spawnAt = now + 700;
+      st.aiAt = 0;   // 恢复接管后立即重新决策
       if (st.player) st.player.fireAt = 0;
       for (const e of st.enemies) { e.fireAt = 0; e.aiAt = now + 200; }
       saveProg();
@@ -11889,7 +12459,7 @@ linksEl.addEventListener('change', () => {
       st.level = lv; st.over = false; st.clear = false; st.overAt = 0;
       startLevel(); saveProg();
     };
-    // AI 队员开关：切换后立即生成/移除 AI 队友，并持久化
+    // AI 坦克开关：切换后立即生成/移除 AI 坦克，并持久化
     st.setAI = (on) => {
       st.allyOn = !!on;
       st.ally = st.allyOn ? newAlly() : null;
@@ -11913,40 +12483,73 @@ linksEl.addEventListener('change', () => {
       }
       return false;
     };
+    // 某格中心是否已有存活坦克占位（容差与 hitsTank 一致），供生成/重生避让使用。
+    const tankAt = (cx, cy, self) => {
+      for (const t of [st.player, st.ally, ...st.enemies]) {
+        if (!t || t === self || !t.alive) continue;
+        if (Math.abs(t.x - cx) < 0.7 && Math.abs(t.y - cy) < 0.7) return true;
+      }
+      return false;
+    };
+    // 在出生点附近找一个没有其它坦克、且地形可通行的落点（先原点，再环形偏移）。
+    // 从源头避免两个坦克凭空生成在同一格——这是「同格卡死」的主要来源。
+    const findFreeSpawn = (x, y, self) => {
+      if (!tankAt(x, y, self) && !blocked(x, y, 0.4)) return { x, y };
+      for (const [ox, oy] of [[0,-1],[0,1],[-1,0],[1,0],[-1,-1],[1,-1],[-1,1],[1,1]]) {
+        const nx = x + ox, ny = y + oy;
+        if (nx < 0.6 || ny < 0.6 || nx >= COLS - 0.6 || ny >= ROWS - 0.6) continue;
+        if (!tankAt(nx, ny, self) && !blocked(nx, ny, 0.4)) return { x: nx, y: ny };
+      }
+      return { x, y };   // 极端情况退回原点，由下方 moveTank 的脱困兜底处理
+    };
     const moveTank = (t, speed, dt) => {
       const [dx, dy] = VEC[t.dir], r = 0.4;
+      // 脱困兜底：若起点已与别的坦克重叠（异常占位），允许朝「远离对方」的方向移动，
+      // 而不是被 hitsTank 二分锁死在原地。正常不重叠时行为与原来完全一致。
+      const escaping = hitsTank(t.x, t.y, r, t);
+      const tankHit = (px, py) => {
+        if (!escaping) return hitsTank(px, py, r, t);
+        let near = null, nd = Infinity;
+        for (const o of [st.player, st.ally, ...st.enemies]) {
+          if (!o || o === t || !o.alive) continue;
+          const d = Math.abs(o.x - px) + Math.abs(o.y - py);
+          if (d < nd) { nd = d; near = o; }
+        }
+        if (!near) return false;
+        // 只有「没有远离最近坦克」才算阻挡；朝外走则放行，逐步脱离重叠。
+        return nd <= Math.abs(near.x - t.x) + Math.abs(near.y - t.y);
+      };
       // 转向吸附到通道中心，便于穿过单格空隙
-      if (dx !== 0) { const s = Math.floor(t.y) + 0.5; if (!blocked(t.x, s, r) && !hitsTank(t.x, s, r, t)) t.y = s; }
-      else { const s = Math.floor(t.x) + 0.5; if (!blocked(s, t.y, r) && !hitsTank(s, t.y, r, t)) t.x = s; }
+      if (dx !== 0) { const s = Math.floor(t.y) + 0.5; if (!blocked(t.x, s, r) && !tankHit(t.x, s)) t.y = s; }
+      else { const s = Math.floor(t.x) + 0.5; if (!blocked(s, t.y, r) && !tankHit(s, t.y)) t.x = s; }
       const step = speed * dt / 1000;
       let nx = t.x + dx * step, ny = t.y + dy * step;
-      if (blocked(nx, ny, r) || hitsTank(nx, ny, r, t)) {
+      if (blocked(nx, ny, r) || tankHit(nx, ny)) {
         let lo = 0, hi = step;
-        for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (blocked(t.x + dx * m, t.y + dy * m, r) || hitsTank(t.x + dx * m, t.y + dy * m, r, t)) hi = m; else lo = m; }
+        for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (blocked(t.x + dx * m, t.y + dy * m, r) || tankHit(t.x + dx * m, t.y + dy * m)) hi = m; else lo = m; }
         nx = t.x + dx * lo; ny = t.y + dy * lo;
       }
       t.x = nx; t.y = ny;
     };
     const fire = (t, now, cd) => {
       if (!t.alive || now - t.fireAt < cd) return;
-      // AI 队员禁止朝己方城堡开火：弹道正对城堡所在行/列、且城堡位于行进方向前方时不发射。
-      // 基地(7,14)被任何炮弹命中都会判负，队友靠近时朝左/朝下极易误炸基地；
-      // 玩家本人仍可误伤（FC 经典规则不变），敌方坦克照常攻击城堡。
-      if (t.isAlly) {
-        const [fx, fy] = VEC[t.dir];
-        const atBase = (fx !== 0 && Math.floor(t.y) === BASE_Y && (BASE_X + 0.5 - t.x) * fx > 0)
-                    || (fy !== 0 && Math.floor(t.x) === BASE_X && (BASE_Y + 0.5 - t.y) * fy > 0);
-        if (atBase) return;
-      }
+      // AI 控制的坦克禁止朝己方城堡「及四周砖墙」开火：弹道正对城堡区域行/列、且该区域位于行进方向前方时不发射。
+      // 覆盖两类：AI 坦克(t.isAlly) 与 A 键电脑接管的玩家坦克(st.playerAI 且 t 为玩家本体)。
+      // 基地(7,14)被任何炮弹命中都会判负；四周砖墙(6~8,13 / 6,14 / 8,14)是基地护卫，拆掉会让基地暴露。
+      // 玩家本人手动操控时仍可误伤 / 拆墙（FC 经典规则不变），敌方坦克照常攻击城堡。
+      const aiControlled = !!t.isAlly || (st.playerAI && t === st.player);
+      if (aiControlled && fireHitsBaseArea(t)) return;
       t.fireAt = now;
       const [dx, dy] = VEC[t.dir];
       // 玩家子弹火力=玩家等级；敌方子弹火力=该类型坦克伤害（普通1/装甲2/火力3）
       const power = t.power || 1;
       const bspeed = t.team === 'p' ? 9 : (t.bspeed || 9);
-      // 玩家用钢甲状态，AI 队员用自身 steel，敌方用类型 steel
-      const steel = t.isAlly ? (t.steel || false) : t.team === 'p' ? st.steelShield : (t.steel || false);
+      // 钢甲(st.steelShield / t.steel)仅为防御道具，不写入子弹、不赋予破钢墙能力
+      // noBase：AI 控制的坦克发出的子弹永不摧毁己方城堡（即便弹道擦过基地也只消失、不判负）。
+      // 这是「任何情况都不允许朝城堡射击」的兜底：方向级拦截在上，命中级免疫在下，双保险。
+      const noBase = aiControlled;
       const shot = (ox2, oy2) => st.bullets.push({ x: t.x + dx * 0.62 + ox2, y: t.y + dy * 0.62 + oy2,
-                                                   dx, dy, team: t.team, speed: bspeed, power, steel });
+                                                   dx, dy, team: t.team, speed: bspeed, power, noBase });
       // 双子弹道具 D：一次开火并列发射两颗（垂直于行进方向各偏移 0.16 格）
       if (t.double) { shot(-dy * 0.16, dx * 0.16); shot(dy * 0.16, -dx * 0.16); }
       else shot(0, 0);
@@ -11955,9 +12558,10 @@ linksEl.addEventListener('change', () => {
     const win = (now) => {
       if (st.clear) return;
       st.clear = true; st.overAt = now; st.score += 200; st.cleared++; saveProg();
-      // 双子弹特效过关后不显示：过关瞬间立即清除己方双发状态、在飞子弹与场上道具，
-      // 进入下一关时 newPlayer / newAlly 的 double 也是 false（效果不跨关继承）。
-      if (st.player) st.player.double = false;
+      // 过关后保持 A 键电脑接管，AI 继续控制新一关的玩家坦克；仅清按键/鼠标连射残留
+      st.pressed = []; st.ptrDown = false; st.fireHold = false; st.stepDist = 0; st.longMode = false;
+      // 玩家双弹道具效果跨关保留：st.doubleShot 为持久标志，过关不清，newPlayer 读取它重建。
+      // 过关仅清在飞子弹与场上道具；AI 坦克 / 敌人的双弹不跨关继承。
       if (st.ally) st.ally.double = false;
       for (const en of st.enemies) en.double = false;
       st.bullets.length = 0; st.items.length = 0;
@@ -11979,7 +12583,7 @@ linksEl.addEventListener('change', () => {
       // 火力减到 0 才真正击毁：等 2 秒重生，重生后火力/速度/道具全部从最低开始
       st.player.alive = false;
       st.player.respawnAt = now + 2000;
-      st.power = 1; st.speed = 4.6; st.steelShield = false; st.player.double = false;
+      st.power = 1; st.speed = 4.6; st.steelShield = false; st.doubleShot = false; st.player.double = false;
       saveProg();
     };
     const updateBullets = (dt, now) => {
@@ -12002,11 +12606,18 @@ linksEl.addEventListener('change', () => {
         const cx = b.x | 0, cy = b.y | 0, tile = st.grid[cy][cx];
         // 玩家火力≥7：子弹穿透——路径上的砖/钢/水全部清除且子弹继续飞行（基地与坦克仍会命中）
         const pierce = b.team === 'p' && (b.power || 1) >= 7;
-        if (tile === 1) { st.grid[cy][cx] = 0; if (!pierce) b.dead = true; st.booms.push({ x: b.x, y: b.y, t: now, small: true }); if (b.team === 'p') st.score += 10; continue; }
+        if (tile === 1) {
+          // AI 子弹命中城堡四周砖墙：只消失不拆墙，杜绝暴露基地（方向级拦截的兜底）
+          if (b.noBase && isBaseArea(cx, cy)) { b.dead = true; st.booms.push({ x: b.x, y: b.y, t: now, small: true }); continue; }
+          st.grid[cy][cx] = 0; if (!pierce) b.dead = true; st.booms.push({ x: b.x, y: b.y, t: now, small: true }); if (b.team === 'p') st.score += 10; continue;
+        }
         if (tile === 2) {
           st.booms.push({ x: b.x, y: b.y, t: now, small: true });
-          // 钢墙：子弹火力>2 或持有钢甲(steel)可清除；敌方火力坦克(power=3)也能打穿
-          if ((b.power || 1) >= 3 || b.steel) { st.grid[cy][cx] = 0; if (b.team === 'p') st.score += 20; if (!pierce) b.dead = true; }
+          // AI 子弹命中城堡四周钢墙（铁壁激活时）：同样只消失不破坏
+          if (b.noBase && isBaseArea(cx, cy)) { b.dead = true; continue; }
+          // 钢墙：仅子弹火力>2 可清除（FC 经典规则）。钢甲是防御道具，不赋予破墙能力——
+          // 获取钢甲后射击不可消除铁墙；敌方火力坦克(power=3)凭火力照常打穿。
+          if ((b.power || 1) >= 3) { st.grid[cy][cx] = 0; if (b.team === 'p') st.score += 20; if (!pierce) b.dead = true; }
           else b.dead = true;
           continue;
         }
@@ -12018,9 +12629,15 @@ linksEl.addEventListener('change', () => {
           }
           continue;
         }
-        // 基地（老鹰）：无论敌我炮弹击中都会被摧毁并判负，符合 FC 经典规则——
-        // 玩家自己打掉基地同样失败，不能因误伤而免疫。
-        if (tile === 4) { b.dead = true; st.grid[cy][cx] = 0; st.booms.push({ x: b.x, y: b.y, t: now }); lose(now); continue; }
+        // 基地（老鹰）：敌我炮弹命中都会被摧毁并判负，符合 FC 经典规则——玩家手动打掉基地同样失败。
+        // 但 AI 控制的坦克（AI 坦克 / A 键接管的玩家坦克）发出的子弹带 noBase 标记，命中基地只消失、
+        // 不摧毁亦不判负，确保 AI 在任何情况下都不会葬送己方城堡。
+        if (tile === 4) {
+          b.dead = true;
+          if (b.noBase) { st.booms.push({ x: b.x, y: b.y, t: now, small: true }); }
+          else { st.grid[cy][cx] = 0; st.booms.push({ x: b.x, y: b.y, t: now }); lose(now); }
+          continue;
+        }
         if (b.team === 'p') {
           for (const en of st.enemies) if (en.alive && Math.abs(en.x - b.x) < 0.52 && Math.abs(en.y - b.y) < 0.52) {
             en.hp -= b.power; b.dead = true;
@@ -12038,7 +12655,7 @@ linksEl.addEventListener('change', () => {
         } else if (st.player.alive && Math.abs(st.player.x - b.x) < 0.52 && Math.abs(st.player.y - b.y) < 0.52) {
           b.dead = true; hitPlayer(now, b.power);
         } else if (st.ally && st.ally.alive && Math.abs(st.ally.x - b.x) < 0.52 && Math.abs(st.ally.y - b.y) < 0.52) {
-          // AI 队员被敌方击中：扣自身血量，血尽击毁，2 秒后重生（数值归默认最低）
+          // AI 坦克被敌方击中：扣自身血量，血尽击毁，2 秒后重生（数值归默认最低）
           b.dead = true; st.ally.hp -= (b.power || 1);
           st.booms.push({ x: st.ally.x, y: st.ally.y, t: now, small: st.ally.hp > 0 });
           if (st.ally.hp <= 0) { st.ally.alive = false; st.ally.respawnAt = now + 2000; resetAllyParams(st.ally); }
@@ -12055,11 +12672,11 @@ linksEl.addEventListener('change', () => {
           if (it.type === 'power') { st.player.power = Math.min(8, st.player.power + 1); st.power = st.player.power; }
           else if (it.type === 'steel') st.steelShield = true;
           else if (it.type === 'iron') activateIron(now);
-          else if (it.type === 'double') st.player.double = true;   // 双子弹道具：一次开火双发
+          else if (it.type === 'double') { st.player.double = true; st.doubleShot = true; }   // 双子弹：一次开火双发，跨关保留
           else { st.player.speed = Math.min(7.2, st.player.speed + 0.6); st.speed = st.player.speed; }
           saveProg(); continue;
         }
-        // AI 队员拾取（与玩家同为己方）：火力/速度/钢甲/铁壁/双子弹
+        // AI 坦克拾取（与玩家同为己方）：火力/速度/钢甲/铁壁/双子弹
         if (st.ally && st.ally.alive && Math.floor(st.ally.x) === it.x && Math.floor(st.ally.y) === it.y) {
           it.taken = true;
           if (it.type === 'power') st.ally.power = Math.min(8, st.ally.power + 1);
@@ -12070,7 +12687,7 @@ linksEl.addEventListener('change', () => {
           st.booms.push({ x: st.ally.x, y: st.ally.y, t: now, small: true });
           continue;
         }
-        // 敌方拾取：火力+伤害/血量、速度+移速/射速、双子弹、钢甲+可击穿钢墙与加血（铁壁道具对敌方转化为钢甲）
+        // 敌方拾取：火力+伤害/血量、速度+移速/射速、双子弹、钢甲+加血（钢甲仅为防御增益，不再赋予破钢墙能力；铁壁道具对敌方转化为钢甲）
         for (const en of st.enemies) {
           if (!en.alive || Math.floor(en.x) !== it.x || Math.floor(en.y) !== it.y) continue;
           it.taken = true;
@@ -12095,20 +12712,27 @@ linksEl.addEventListener('change', () => {
       const spdBoost = 1 + ramp * 0.45;
       const fireBoost = 1 - ramp * 0.25;
       if (st.spawned < st.spawnTotal && aliveN < maxAlive && now >= st.spawnAt) {
-        const sx = [1, 7, 13][st.spawned % 3];
-        const ty = pickType();
-        // 固定关卡按关号提速（1.05+0.05×关）；无尽战场按累计过关数提速并封顶在 13 关，避免无限膨胀
-        const base = 1.05 + (st.randomMode ? Math.min(effLevel(), 13) : st.level) * 0.05;
-        st.enemies.push({ x: sx + 0.5, y: 0.5, dir: 2, team: 'e', alive: true, fireAt: 0, aiAt: 0,
-                          speed: base * ty.spd * spdBoost, hp: ty.hp, score: ty.score, power: ty.power,
-                          bspeed: ty.bSpeed, fireCd: ty.fireCd * fireBoost, steel: ty.key === 'power', ty: ty.key });
-        st.spawned++; st.spawnAt = now + spawnGap;
+        // 三个顶部出生点优先选未被占据的，避免新坦克与已有坦克同格卡死；全被占则本次跳过、稍后重试。
+        const cands = [1, 7, 13].map(v => v + 0.5);
+        const order = cands.slice(st.spawned % 3).concat(cands.slice(0, st.spawned % 3));
+        const free = order.find(cx => !tankAt(cx, 0.5));
+        if (free !== undefined) {
+          const ty = pickType();
+          // 固定关卡按关号提速（1.05+0.05×关）；无尽战场按累计过关数提速并封顶在 13 关，避免无限膨胀
+          const base = 1.05 + (st.randomMode ? Math.min(effLevel(), 13) : st.level) * 0.05;
+          st.enemies.push({ x: free, y: 0.5, dir: 2, team: 'e', alive: true, fireAt: 0, aiAt: 0,
+                            speed: base * ty.spd * spdBoost, hp: ty.hp, score: ty.score, power: ty.power,
+                            bspeed: ty.bSpeed, fireCd: ty.fireCd * fireBoost, steel: ty.key === 'power', ty: ty.key });
+          st.spawned++; st.spawnAt = now + spawnGap;
+        } else {
+          st.spawnAt = now + 300;   // 全部出生点被占：短暂等待后重试，不强行生成
+        }
       }
       for (const en of st.enemies) {
         if (!en.alive) continue;
         if (now >= en.aiAt) {
           en.aiAt = now + 380 + Math.random() * 560;
-          // 敌人目标：城堡 / 玩家 / 存活的 AI 队员（随机择优）
+          // 敌人目标：城堡 / 玩家 / 存活的 AI 坦克（随机择优）
           const target = Math.random() < 0.6 ? { x: BASE_X + 0.5, y: BASE_Y + 0.5 }
                        : (st.ally && st.ally.alive && Math.random() < 0.5) ? st.ally : st.player;
           const ddx = target.x - en.x, ddy = target.y - en.y;
@@ -12125,7 +12749,7 @@ linksEl.addEventListener('change', () => {
     };
     st.tick = (dt, now) => {
       if (st.ironUntil && now >= st.ironUntil) expireIron();   // 铁壁 20 秒到期，外墙恢复砖墙
-      if (st.over) { if (now - st.overAt > 1700) { st.score = 0; st.cleared = 0; st.power = 1; st.speed = 4.6; st.steelShield = false; saveProg(); st.reset(); } return true; }   // 守关失败：停在当前关/当前地图重开，得分与过关数量清零、数值归最小
+      if (st.over) { if (now - st.overAt > 1700) { st.score = 0; st.cleared = 0; st.power = 1; st.speed = 4.6; st.steelShield = false; st.doubleShot = false; saveProg(); st.reset(); } return true; }   // 守关失败：停在当前关/当前地图重开，得分与过关数量清零、数值归最小
       if (st.clear) {
         if (now - st.overAt > 1700) {
           if (st.randomMode) { st.randomSeed = (Math.random() * 1e9) | 0; saveProg(); startLevel(); }   // 无尽战场：继续生成全新经典风格地图，过关数 +1 已写入存档
@@ -12133,14 +12757,27 @@ linksEl.addEventListener('change', () => {
         }
         return true;
       }
-      // 玩家击毁后等 2 秒重生（与 AI 队友一致），重生时火力/速度/道具归最低
+      // 玩家击毁后等 2 秒重生（与 AI 坦克一致），重生时火力/速度/道具归最低
       if (!st.player.alive && now >= st.player.respawnAt) {
-        st.power = 1; st.speed = 4.6; st.steelShield = false;
+        st.power = 1; st.speed = 4.6; st.steelShield = false; st.doubleShot = false;
         st.player = newPlayer();
+        // 出生点若被敌人/AI坦克占据，就近避开，杜绝两坦克同格卡死
+        const sp = findFreeSpawn(PLAYER_SPAWN.x, PLAYER_SPAWN.y, st.player);
+        st.player.x = sp.x; st.player.y = sp.y;
       }
-      if (st.player.alive && st.pressed.length) {
+      if (st.fireHold && st.player.alive) fire(st.player, now, 300);   // 指针在坦克内长按：每帧尝试开火，fire 自带 300ms 冷却实现连射
+      if (st.playerAI) {                 // A 键电脑接管：AI 驱动玩家坦克
+        updatePlayerAI(dt, now);
+      } else if (st.player.alive && st.pressed.length) {
+        // 方向由 down/move 指针事件设定后锁定，tick 只负责推进，不再每帧重算——避免逼近指针时反复翻转 / 原地打转。
+        // stepDist>0 表示单击的「移动一格」：按实际位移递减，走满一格即清方向停下；撞墙无位移也立即结束，杜绝卡住。
         st.dir = st.pressed[st.pressed.length - 1]; st.player.dir = st.dir;
+        const bx = st.player.x, by = st.player.y;
         moveTank(st.player, st.player.speed, dt);
+        if (st.stepDist > 0) {
+          st.stepDist -= Math.abs(st.player.x - bx) + Math.abs(st.player.y - by);
+          if (st.stepDist <= 0 || (st.player.x === bx && st.player.y === by)) { st.stepDist = 0; st.pressed = []; }
+        }
       }
       updateEnemies(dt, now);
       updateAlly(dt, now);
@@ -12148,9 +12785,19 @@ linksEl.addEventListener('change', () => {
       return true;
     };
     st.onKey = (e) => {
+      // A 键：电脑接管玩家坦克（与贪吃蛇/俄罗斯方块一致）；再按 A 也可夺回
+      if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault(); st.playerAI = !st.playerAI; st.aiAt = 0;
+        st.ptrDown = false; st.fireHold = false; st.stepDist = 0; st.longMode = false;   // 接管/夺回时清除鼠标连射/单步/跟随残留
+        if (!st.playerAI) st.pressed = [];
+        return true;
+      }
+      // 任意其它有效键盘操作 → 玩家重新接管（立即退出 AI 托管）
+      if (st.playerAI) { st.playerAI = false; st.pressed = []; }
       const d = keyDir(e.key);
       if (d >= 0) {
         e.preventDefault();
+        st.stepDist = 0;   // 键盘方向键接管：清掉单击的单步残留，恢复持续移动语义
         if (!st.pressed.includes(d)) st.pressed.push(d);
         st.dir = d; if (st.player) st.player.dir = d;
         return true;
@@ -12164,6 +12811,76 @@ linksEl.addEventListener('change', () => {
         const i = st.pressed.indexOf(d); if (i >= 0) st.pressed.splice(i, 1);
         if (st.pressed.length) { st.dir = st.pressed[st.pressed.length - 1]; if (st.player) st.player.dir = st.dir; }
       }
+    };
+    // 鼠标/触屏控制规则（全程无双击，键盘控制始终保留）：
+    //   单击：坦克外 → 朝指针方向走一格（stepDist=1，走满即停）；坦克内 → 开火一次。
+    //   长按：坦克外 → 朝指针方向连续移动；坦克内 → 连续开火且停止移动；鼠标移出坦克 → 转为移动，移入 → 转回连射。
+    //   方向只在 down/move 指针事件里按「指针 − 坦克」重算后锁定，tick 不每帧重算 → 避免逼近指针时反复翻转 / 原地打转。
+    //   仅 down 时夺回 AI 接管（悬停 move 不夺回，避免误触退出接管）。
+    const SELF_FIRE_R = 1.05;   // 判定指针是否落在坦克上的半径（格），略大于车身便于点中
+    const applyPointer = (gx, gy, isLong) => {
+      // 按指针当前位置在坦克内/外，切换连射与移动。isLong=true 表示持续模式（连射 / 连续移动），
+      // false 表示按下瞬间（坦克内只单发由 down 处理、坦克外走一格）。
+      const p = st.player;
+      if (!p || !p.alive) return false;
+      const onSelf = Math.hypot(gx - p.x, gy - p.y) <= SELF_FIRE_R;
+      st.ptrSelf = onSelf;
+      if (onSelf) {
+        // 坦克内：连射（长按）并停止移动；按下瞬间的单发在 down 分支单独触发，这里只停移动
+        st.fireHold = isLong; st.pressed = []; st.stepDist = 0;
+      } else {
+        // 坦克外：移动。方向在此重算一次后锁定，不再随 tick 变化
+        st.fireHold = false;
+        const d = dominantDir(gx - p.x, gy - p.y);
+        if (d === null) { if (isLong) { st.pressed = []; st.stepDist = 0; } return false; }
+        st.pressed = [d]; st.dir = d; p.dir = d;
+        st.stepDist = isLong ? 0 : 1;   // 长按连续（0=不限），单击走一格（1）
+      }
+      return true;
+    };
+    st.onPointer = (type, x, y, button, extra) => {
+      if (st.over || !st.player || !st.player.alive || back.hidden) return false;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const cs = Math.min((w - 32) / COLS, (h - 32) / ROWS);
+      const ox = (w - cs * COLS) / 2, oy = (h - cs * ROWS) / 2;
+      const gx = (x - ox) / cs, gy = (y - oy) / cs;
+      // 仅在真实按下(down)时夺回 AI 接管：全局 pointermove 在鼠标「悬停」时也会转发 move 事件，
+      // 若无条件夺回，用户只要把鼠标移过画布就会让 A 键电脑接管意外退出（"一段时间后自动退出"的根因）。
+      if (type === 'down' && st.playerAI) { st.playerAI = false; st.pressed = []; st.ptrDown = false; st.fireHold = false; st.stepDist = 0; }
+      if (type === 'down') {
+        st.ptrDown = true; st.longMode = false;
+        const onSelf = Math.hypot(gx - st.player.x, gy - st.player.y) <= SELF_FIRE_R;
+        if (onSelf) {
+          // 点在坦克内：立即单发一次（单击=空格一次）；连射由 long 确认后才开启
+          st.fireHold = false; st.pressed = []; st.stepDist = 0; st.ptrSelf = true;
+          fire(st.player, performance.now(), 300);
+          return true;
+        }
+        // 坦克外：朝指针方向走一格（单击）或连续（长按确认后由 long 把 stepDist 清零）
+        return applyPointer(gx, gy, false);
+      }
+      if (type === 'long') {
+        if (!st.ptrDown) return false;   // 抬手后才到时的迟发 long，忽略
+        st.longMode = true;
+        return applyPointer(gx, gy, true);   // 用指针最新位置判定连射/移动
+      }
+      if (type === 'move') {
+        if (!st.ptrDown) return false;   // 仅按住期间处理，悬停不改变方向
+        if (!st.longMode) return false;  // 未进入长按的短按拖动不改变行为，保持 down 的单击结果
+        return applyPointer(gx, gy, true);   // 长按期间鼠标进出坦克 → 动态切换连射/移动
+      }
+      if (type === 'up') {
+        st.ptrDown = false; st.longMode = false;
+        if (extra && extra.tap) {
+          // 单击：坦克内已单发、坦克外单击的一格由 tick 走完；不动 pressed/stepDist，仅停连射
+          st.fireHold = false;
+          return true;
+        }
+        // 长按抬手 / 取消：全部停止
+        st.fireHold = false; st.pressed = []; st.stepDist = 0;
+        return true;
+      }
+      return false;
     };
     // 信息栏只保留一行彩色数值（操作提示绘于画布顶部 HUD，己方坦克数据绘于画布两侧面板）；
     // 生命系统已移除：击毁后 2 秒重生，失败条件仅为基地被毁。
@@ -12293,7 +13010,7 @@ linksEl.addEventListener('change', () => {
       ];
       const pp = playerPaint[Math.min(6, Math.max(1, st.player.power || 1)) - 1] || playerPaint[0];
       paintTank(st.player, pp[0], pp[1]);
-      // AI 队员：蓝色系友军坦克 + "AI" 角标；被击毁待重生时不绘制
+      // AI 坦克：蓝色系友军坦克 + "AI" 角标；被击毁待重生时不绘制
       if (st.ally && st.ally.alive) {
         const allyBody = light ? '#2f6fd0' : '#3b82f6', allyHi = light ? '#8ab4ff' : '#93c5fd';
         paintTank(st.ally, allyBody, allyHi);
@@ -12344,7 +13061,7 @@ linksEl.addEventListener('change', () => {
         ctx.fillText(st.clear ? (st.randomMode ? '已过关 ' + st.cleared + ' 关 · 继续推进' : st.level >= MAX_LEVEL ? '已通关全部 100 关' : '即将进入第 ' + (st.level + 1) + ' 关')
                                : '得分 ' + st.score + ' · 即将重开', w / 2, by + bh * 0.74);
       }
-      // 己方坦克数据面板：绘制在游戏区左右两侧留白（我方在左上左边、AI 队友在右上右边）。
+      // 己方坦克数据面板：绘制在游戏区左右两侧留白（我方紧贴地图左侧、AI 坦克紧贴地图右侧，二者对称）。
       // 仅在留白宽度足够时绘制，绝不覆盖地图区域；标签用灰字、数值用与文字不同的彩色。
       const mapRight = ox + cs * COLS;
       const panelW = 100, panelH = 82, pTop = 10;
@@ -12373,7 +13090,7 @@ linksEl.addEventListener('change', () => {
              ['子弹', st.player.double ? '双发' : '单发', st.player.double ? '#a78bfa' : '#60a5fa']]
           : [['重生', cdText(st.player.respawnAt), '#f87171'],
              ['火力', '1', '#fbbf24'], ['速度', '4.6', '#22d3ee']];
-        drawPanel(8, '我方坦克', pRows);
+        drawPanel(ox - panelW - 8, '我方坦克', pRows);   // 紧贴地图左侧留白，与右侧 AI 面板对称
         const aRows = !st.ally
           ? [['状态', '未启用', '#64748b'], ['—', '—', '#64748b'], ['—', '—', '#64748b']]
           : st.ally.alive
@@ -12382,7 +13099,7 @@ linksEl.addEventListener('change', () => {
                ['子弹', st.ally.double ? '双发' : '单发', st.ally.double ? '#a78bfa' : '#60a5fa']]
             : [['重生', cdText(st.ally.respawnAt), '#f87171'],
                ['火力', String(ALLY_MIN.power), '#fbbf24'], ['速度', ALLY_MIN.speed.toFixed(1), '#22d3ee']];
-        drawPanel(mapRight + 8, 'AI 队友', aRows);
+        drawPanel(mapRight + 8, 'AI 坦克', aRows);
       }
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     };
@@ -12393,17 +13110,18 @@ linksEl.addEventListener('change', () => {
   function createBomber() {
     const COLS = 15, ROWS = 13;
     const VEC = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-    const keyDir = k => (k === 'ArrowUp' || k === 'w' || k === 'W') ? 0 :
-                        (k === 'ArrowRight' || k === 'd' || k === 'D') ? 1 :
-                        (k === 'ArrowDown' || k === 's' || k === 'S') ? 2 :
-                        (k === 'ArrowLeft' || k === 'a' || k === 'A') ? 3 : -1;
+    const keyDir = k => (k === 'ArrowUp') ? 0 :
+                        (k === 'ArrowRight') ? 1 :
+                        (k === 'ArrowDown') ? 2 :
+                        (k === 'ArrowLeft') ? 3 : -1;   // 仅方向键；A 键改作「电脑接管玩家坦克」
     const st = { level: 1, unlocked: 1, score: 0, lives: 3, over: false, clear: false, overAt: 0,
                  fire: 2, maxBombs: 1, speed: 4.2, remote: false, wall: false,
                  passbomb: false, shield: false, invSecs: 0,
                  timeLeft: 200, timeUp: false, itemsSpawned: 0, doorBurnAt: 0,
                  snakeReady: false, snakeDropped: false,
                  grid: null, player: null, enemies: [], bombs: [], flames: [], items: [],
-                 pressed: [], dir: 2, exitOpen: false, hitAt: 0, exitX: 0, exitY: 0 };
+                 pressed: [], dir: 2, exitOpen: false, hitAt: 0, exitX: 0, exitY: 0,
+                 playerAI: false, aiAt: 0, ptrHold: false, ptrGX: 0, ptrGY: 0 };   // A 键电脑接管 / 鼠标长按跟随
     const buildMap = () => {
       const g = [];
       for (let y = 0; y < ROWS; y++) {
@@ -12539,6 +13257,7 @@ linksEl.addEventListener('change', () => {
       buildMap();
       st.player = newPlayer(); st.bombs = []; st.flames = []; st.items = [];
       st.pressed = []; st.dir = 2; st.exitOpen = false; st.hitAt = 0;
+      st.playerAI = false; st.ptrHold = false;   // 新关卡清除接管/鼠标跟随状态
       st.enemies = [];
       const spots = [[COLS-2,ROWS-2],[COLS-4,ROWS-2],[COLS-2,ROWS-4],[COLS-4,ROWS-4]];
       const n = Math.min(2 + st.level, 5);
@@ -12732,6 +13451,36 @@ linksEl.addEventListener('change', () => {
       }
       saveProg();
     };
+    // A 键电脑接管玩家：简易 AI —— 朝最近敌人/道具移动、遇阻换向、定时放弹，并尽量避开自身炸弹。
+    // 任意键盘/鼠标操作立即解除（见 onKey/onPointer）。
+    const updatePlayerAI = (dt, now) => {
+      const p = st.player;
+      if (!p || !p.alive) return;
+      if (now >= st.aiAt) {
+        st.aiAt = now + 300 + Math.random() * 400;
+        // 危险规避：脚下或前方两格有己方炸弹且临近爆炸 → 优先转弯
+        const danger = st.bombs.some(b => b.team === 'p' && Math.abs(b.x - p.x) < 1.6 && Math.abs(b.y - p.y) < 1.6 && !b.remote);
+        if (danger && Math.random() < 0.75) {
+          st.dir = (st.dir + 1) % 4;
+        } else {
+          let target = null, bd = Infinity;
+          const goals = st.items.concat(st.enemies.filter(e => e.alive));
+          for (const g of goals) {
+            const d = Math.abs(g.x - p.x) + Math.abs(g.y - p.y);
+            if (d < bd) { bd = d; target = g; }
+          }
+          if (target) {
+            const ddx = target.x - p.x, ddy = target.y - p.y;
+            st.dir = Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 1 : 3) : (ddy > 0 ? 2 : 0);
+            if (bd < 2.2 && Math.random() < 0.5) placeBomb(now);   // 靠近目标时放弹
+          } else if (Math.random() < 0.35) st.dir = (st.dir + 1) % 4;
+        }
+      }
+      p.dir = st.dir;
+      const ox = p.x, oy = p.y;
+      moveEntity(p, p.speed, dt);
+      if (Math.abs(p.x - ox) + Math.abs(p.y - oy) < 0.0008 && Math.random() < 0.05) st.dir = (st.dir + 1) % 4;
+    };
     st.tick = (dt, now) => {
       if (st.over) { if (now - st.overAt > 1700) { st.level = 1; st.reset(true, true); } return true; }   // 死亡重开：数值归默认，关卡回第1关，保留已解锁进度
       if (st.clear) { if (now - st.overAt > 1700) { st.level++; st.lives = Math.min(5, st.lives + 1); st.unlocked = Math.max(st.unlocked, st.level); saveProg(); startLevel(); } return true; }
@@ -12749,7 +13498,15 @@ linksEl.addEventListener('change', () => {
           spawnWave(20, st.exitX, st.exitY, 2);
         }
       }
-      if (st.player.alive && st.pressed.length) { st.dir = st.pressed[st.pressed.length - 1]; st.player.dir = st.dir; moveEntity(st.player, st.player.speed, dt); }
+      if (st.playerAI) {                                        // A 键电脑接管
+        updatePlayerAI(dt, now);
+      } else {
+        if (st.ptrHold && st.player.alive) {                    // 鼠标长按：按指针与角色当前位置实时重算方向
+          const d = dominantDir(st.ptrGX - st.player.x, st.ptrGY - st.player.y);
+          if (d !== null) { st.pressed = [d]; st.dir = d; st.player.dir = d; }
+        }
+        if (st.player.alive && st.pressed.length) { st.dir = st.pressed[st.pressed.length - 1]; st.player.dir = st.dir; moveEntity(st.player, st.player.speed, dt); }
+      }
       for (const en of st.enemies) {
         if (!en.alive) continue;
         if (now >= en.aiAt) {
@@ -12829,6 +13586,13 @@ linksEl.addEventListener('change', () => {
       return true;
     };
     st.onKey = (e) => {
+      // A 键：电脑接管玩家（与坦克一致）；任意其它键重新接管
+      if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault(); st.playerAI = !st.playerAI; st.aiAt = 0;
+        if (!st.playerAI) st.pressed = [];
+        return true;
+      }
+      if (st.playerAI) { st.playerAI = false; st.pressed = []; }
       const d = keyDir(e.key);
       if (d >= 0) { e.preventDefault(); if (!st.pressed.includes(d)) st.pressed.push(d); st.dir = d; if (st.player) st.player.dir = d; return true; }
       if (e.key === ' ') { e.preventDefault(); placeBomb(performance.now()); return true; }
@@ -12838,6 +13602,42 @@ linksEl.addEventListener('change', () => {
     st.onKeyUp = (e) => {
       const d = keyDir(e.key);
       if (d >= 0) { const i = st.pressed.indexOf(d); if (i >= 0) st.pressed.splice(i, 1); if (st.pressed.length) { st.dir = st.pressed[st.pressed.length - 1]; if (st.player) st.player.dir = st.dir; } }
+    };
+    // 鼠标/触屏（与坦克同一套控制）：脚下附近放弹；别处进入长按跟随；抬手停。鼠标操作解除接管。
+    const SELF_BOMB_R = 1.05;   // 点击自身放弹的判定半径（格）
+    st.onPointer = (type, x, y, button) => {
+      if (st.over || !st.player || !st.player.alive || back.hidden) return false;
+      const now = performance.now();
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const cs = Math.min((w - 32) / COLS, (h - 32) / ROWS);
+      const ox = (w - cs * COLS) / 2, oy = (h - cs * ROWS) / 2;
+      const gx = (x - ox) / cs, gy = (y - oy) / cs;
+      // 仅在真实按下(down)时夺回 AI 接管：全局 pointermove 在鼠标「悬停」时也会转发 move 事件，
+      // 若无条件夺回，用户只要把鼠标移过画布就会让 A 键电脑接管意外退出（与坦克同一根因）。
+      if (type === 'down' && st.playerAI) { st.playerAI = false; st.pressed = []; st.ptrHold = false; }
+      if (type === 'down') {
+        // 持有遥控器时，点击我方已放下的遥控炸弹可单独引爆（点哪颗爆哪颗，连锁由 detonate 内部处理）
+        if (st.player.remote) {
+          const bomb = st.bombs.find(b => !b.dead && b.team === 'p' && b.remote &&
+            gx >= b.x && gx < b.x + 1 && gy >= b.y && gy < b.y + 1);
+          if (bomb) { detonate(bomb, now); return true; }
+        }
+        if (Math.hypot(gx - st.player.x, gy - st.player.y) <= SELF_BOMB_R) { placeBomb(now); st.ptrHold = false; st.pressed = []; return true; }
+        st.ptrHold = true; st.ptrGX = gx; st.ptrGY = gy;
+        const d = dominantDir(gx - st.player.x, gy - st.player.y);
+        if (d === null) return false;
+        st.pressed = [d]; st.dir = d; st.player.dir = d;
+        return true;
+      }
+      if (type === 'move') {
+        if (!st.ptrHold) return false;
+        st.ptrGX = gx; st.ptrGY = gy;
+        const d = dominantDir(gx - st.player.x, gy - st.player.y);
+        if (d !== null) { st.pressed = [d]; st.dir = d; st.player.dir = d; }
+        return true;
+      }
+      if (type === 'up') { st.ptrHold = false; st.pressed = []; return true; }
+      return false;
     };
     // 数值用不同颜色：关卡强调/得分绿/最高紫/生命红/时间青(告急红)/敌橙/火黄/弹蓝
     st.info = () => {
@@ -14336,14 +15136,40 @@ linksEl.addEventListener('change', () => {
     document.addEventListener('mp:themechange', () => { if (running) draw(); });
   }
 
+  // 帧链守护包装器（根治「切换模式卡死」）：
+  // 旧版 frame() 的每个分支都是先 draw()/updateScore() 再 scheduleFrame()，任意一帧内
+  // 抛异常（切换模式时 UI 元素状态切换、存档恢复等最易触发）都会跳过 scheduleFrame()，
+  // 导致 rAF 链永久断裂、画面冻结——即用户所见「卡死」。挂在 foodTick 里的旧心跳看门狗
+  // 又被 paused / 模式判断提前 return 跳过，救不了。这里用 try-finally 保证：只要 running，
+  // 无论核心逻辑正常返回还是抛异常，都必定重新调度下一帧，帧链永不中断。
+  // 若连续多帧抛确定性异常（局面数据损坏），自动 restartGame 重置局面实现自愈。
   function frame() {
+    try {
+      frameCore();
+      window.__snakeFrameErrStreak = 0;
+    } catch (e) {
+      window.__snakeFrameErrStreak = (window.__snakeFrameErrStreak || 0) + 1;
+      if (!window.__snakeFrameErr) {
+        window.__snakeFrameErr = String((e && e.stack) || e);
+        try { console.error('[贪吃蛇] 帧异常已拦截，帧链保持:', e); } catch (_) {}
+      }
+      if (window.__snakeFrameErrStreak >= 30 && running) {
+        window.__snakeFrameErrStreak = 0;
+        try { restartGame(); } catch (_) {}
+      }
+    } finally {
+      if (running) scheduleFrame();   // 幂等：先取消旧帧再注册，恒定一条链
+    }
+  }
+  function frameCore() {
     if (!running) return;
     // 用标准单调时钟 performance.now() 计时：不同浏览器对 rAF 时间戳基准的处理不一致，
     // 直接累加 rAF 的 ts 可能偏差；单调时钟跨浏览器稳定，且不受系统时间调整影响。
     const now = performance.now();
+    lastFrameBeatAt = now;   // 刷新心跳：只要帧链还在跑，独立定时器的看门狗就不会误判
     if (!lastTs) lastTs = now;
     // 暂停：冻结所有推进；lastTs 保持不变，恢复时统一平移各时间基准
-    if (paused) { raf = requestAnimationFrame(frame); return; }
+    if (paused) { scheduleFrame(); return; }
     const dt = now - lastTs;
     acc += dt; lastTs = now;
     // 模式5 2048：主游戏回合制（键盘驱动）；无路可走后停留一段时间自动重开。
@@ -14364,7 +15190,7 @@ linksEl.addEventListener('change', () => {
           }
         }
       }
-      raf = requestAnimationFrame(frame);
+      scheduleFrame();
       return;
     }
     // 模式6 生命游戏：按间隔演化一代；全灭后自动重新随机，保持画面持续活跃。
@@ -14382,13 +15208,13 @@ linksEl.addEventListener('change', () => {
       } else {
         life.acc = 0;   // 冻结期间丢弃累积，避免恢复瞬间连走多代
       }
-      raf = requestAnimationFrame(frame);
+      scheduleFrame();
       return;
     }
     // 模式7~18 小游戏：各实例自行推进（连续游戏用 tick，回合制游戏仅在 AI 走子时返回变化）。
     if (isArcade(gameMode)) {
       arcadeTick(dt, now);
-      raf = requestAnimationFrame(frame);
+      scheduleFrame();
       return;
     }
     // 模式4 俄罗斯方块：主游戏开局手动、空闲 4 秒交 AI；右侧对手始终 AI。
@@ -14429,17 +15255,24 @@ linksEl.addEventListener('change', () => {
       }
       updateScore();
       draw();
-      raf = requestAnimationFrame(frame);
+      scheduleFrame();
       return;
     }
-    // 模式3：分出胜负后蛇停止推进，停留一段时间自动重开新局
+    // 模式3/19：分出胜负后蛇停止推进，停留一段时间自动重开新局。
+    // 双重超时判定：时间戳超时 或 帧计数看门狗超时，任一成立即重开。
+    // 帧计数看门狗是关键兜底：此前仅用 now - arenaOverAt，若在结算期间按 P 暂停，
+    // togglePause 会把 arenaOverAt 往后推 dur；若 dur 异常大（如切后台很久）会把它推到未来，
+    // 导致 now - arenaOverAt 长期为负 → 永久卡在结算画面。帧计数不受时间戳篡改影响，彻底杜绝卡死。
     if ((gameMode === 3 || gameMode === 19) && arenaOver) {
-      if (now - arenaOverAt >= ARENA_END_DELAY) {
-        restartGame();
-      } else {
-        draw();   // 停留期间持续重绘，驱动像素风结算画面的闪烁/条纹动画
+      settleFrames++;
+      const timeUp = !paused && now - arenaOverAt >= ARENA_END_DELAY;
+      const watchdogUp = !paused && settleFrames >= ARENA_END_WATCHDOG_FRAMES;
+      if (timeUp || watchdogUp) {
+        restartGame();   // 内部统一走 scheduleFrame()，恒定一条链
+        return;
       }
-      raf = requestAnimationFrame(frame);
+      draw();   // 停留期间持续重绘，驱动像素风结算画面的闪烁/条纹动画
+      scheduleFrame();
       return;
     }
     let guard = 0;
@@ -14456,6 +15289,11 @@ linksEl.addEventListener('change', () => {
     if (gameMode === 3 || gameMode === 19) {
       for (const b of arenaBots) {
         if (!b.alive) continue;
+        // 纵深防御：speed 若为 undefined/NaN/非正数（旧坏存档或未走 restore 的异常路径），
+        // while(b.acc>=b.speed) 恒 false 会让该蛇永久冻结。此处现场按槽位重算，杜绝卡死。
+        if (!Number.isFinite(b.speed) || b.speed <= 0) {
+          b.speed = botSpeedForSlot(b.slot | 0 || 1, gameMode === 19);
+        }
         b.acc += dt;
         guard = 0;
         while (b.acc >= b.speed && guard++ < 4) { b.acc -= b.speed; stepCpu(b); }
@@ -14466,7 +15304,7 @@ linksEl.addEventListener('change', () => {
       updateScore();
       draw();
     }
-    raf = requestAnimationFrame(frame);
+    scheduleFrame();
   }
   // 食物增加用独立定时器 + 绝对时间戳，不依赖 requestAnimationFrame。
   // Edge 等浏览器在节能/后台策略下会暂停或降频 rAF，若把计时挂在 frame() 上会不准；
@@ -14474,8 +15312,14 @@ linksEl.addEventListener('change', () => {
   function foodTick() {
     if (!running || paused) return;    // 暂停时停止补食物
     if (gameMode >= 4 && gameMode !== 19) return;    // 俄罗斯方块/2048/生命游戏/小游戏 均无需食物；19 是无尽贪吃蛇
-    if ((gameMode === 3 || gameMode === 19) && arenaOver) return;   // 群雄结束后暂停补食物
     const now = performance.now();
+    // 帧链心跳看门狗（放在补食物逻辑前，结算停留期间同样生效）：
+    // 若帧链因任何异常中断，心跳停更超过 2 秒即强制重新调度一帧，使游戏自愈，杜绝永久卡死。
+    if (lastFrameBeatAt && now - lastFrameBeatAt > 2000 && !document.hidden) {
+      lastFrameBeatAt = now; lastTs = now; acc = 0;   // 重置计时基准，避免补步
+      scheduleFrame();
+    }
+    if ((gameMode === 3 || gameMode === 19) && arenaOver) return;   // 群雄结束后暂停补食物
     if (now < foodNextAt) return;
     const interval = (gameMode === 3 || gameMode === 19) ? ARENA_FOOD_INTERVAL : FOOD_INTERVAL;
     const steps = Math.floor((now - foodNextAt) / interval) + 1;
@@ -14488,8 +15332,9 @@ linksEl.addEventListener('change', () => {
         : FOOD_PER_TICK;
     const toAdd = steps * perTick;
     // 模式3 食物上限按网格容量放宽（7 条蛇抢食），其余用原上限
-    const cap = gameMode === 19 ? Math.max(FOOD_CAP_MAX, Math.floor(cols * rows / 14))
-              : gameMode === 3 ? Math.max(FOOD_CAP_MAX, Math.floor(cols * rows / 24)) : foodCap();
+    const cap = (gameMode === 19 || gameMode === 3)
+              ? Math.min(FOOD_CAP_MAX, Math.max(FOOD_CAP_MAX, Math.floor(cols * rows / (gameMode === 19 ? 14 : 24))))
+              : foodCap();
     for (let i = 0; i < toAdd && foods.length < cap; i++) {
       if (!addFood()) break;   // 无空格可放，停止补加
     }
@@ -14523,9 +15368,16 @@ linksEl.addEventListener('change', () => {
 
   function snakeStart() {
     if (running || !ctx) return;
-    running = true; acc = 0; lastTs = 0; paused = false;
+    running = true; acc = 0; lastTs = 0; paused = false; lastFrameBeatAt = performance.now(); settleFrames = 0;
     resetGame(true);   // 进入信息框：完整重置所有参数（含 foodNextAt）
     foodTimer = setInterval(foodTick, 100);  // 100ms 轮询，实际间隔由绝对时间控制
+    scheduleFrame();
+  }
+  // 幂等帧调度：先取消旧帧再注册新帧，保证任何时刻都只有一条 rAF 链。
+  // 此前在 frame 结算分支调用 restartGame() 后再注册一次 rAF，会指数级叠加帧链导致越跑越卡直至卡死；
+  // 用统一调度器后，无论哪个分支、调用几次，都恒定只有一条链，从根本上杜绝帧链泄漏。
+  function scheduleFrame() {
+    if (raf) cancelAnimationFrame(raf);
     raf = requestAnimationFrame(frame);
   }
   function snakeStop() {
@@ -14546,13 +15398,21 @@ linksEl.addEventListener('change', () => {
       score: score, manualScore: manualScore, speed: speed, alive: alive,
       cpuSnake: cpuSnake.map(s => ({ x: s.x, y: s.y })), cpuDir: { x: cpuDir.x, y: cpuDir.y },
       cpuAlive: cpuAlive, cpuScore: cpuScore,
+      // 关键：speed 是 PC 蛇推进的命脉，必须与 body/acc 等一并存档。旧版漏存 speed，
+      // 恢复后 b.speed===undefined，帧链 while(b.acc>=b.speed) 恒 false → PC 蛇永久冻结，
+      // 表现为「只能控制玩家蛇 / 卡死 / R 重开与退出重进都无效」。补齐此字段根治。
       arenaBots: arenaBots.map(b => ({ body: b.body.map(s => ({ x: s.x, y: s.y })),
         dir: { x: b.dir.x, y: b.dir.y }, alive: b.alive, score: b.score, acc: b.acc,
-        color: b.color, slot: b.slot, no: b.no })),
+        speed: b.speed, color: b.color, slot: b.slot, no: b.no })),
       endlessBotSeq: endlessBotSeq, arenaOver: arenaOver, arenaOverWin: arenaOverWin };
   }
   function snakeRestore(d) {
     if (!d || !Array.isArray(d.snake) || !d.snake.length) return false;
+    // 关键修复：终局 / 死亡瞬间的局面绝不作为恢复点。此前会保存 arenaOver=true 却漏存
+    // arenaOverAt（恢复后为 0），导致 frame() 每帧判定结算超时→无限 restartGame→又恢复
+    // 终局，形成死循环，表现为「卡死在 game over 画面」或「电脑蛇不动」，退出重进仍卡死。
+    // 遇到这类存档直接拒绝，resetGame 会走干净的新开局，彻底断开循环。
+    if (d.arenaOver || d.alive === false) return false;
     CELL = d.CELL || CELL;
     dir = { x: d.dir ? d.dir.x : 1, y: d.dir ? d.dir.y : 0 };
     snake = d.snake.map(s => ({ x: s.x, y: s.y }));
@@ -14562,10 +15422,29 @@ linksEl.addEventListener('change', () => {
     cpuSnake = (d.cpuSnake || []).map(s => ({ x: s.x, y: s.y }));
     cpuDir = d.cpuDir ? { x: d.cpuDir.x, y: d.cpuDir.y } : { x: -1, y: 0 };
     cpuAlive = d.cpuAlive !== false; cpuScore = d.cpuScore | 0;
-    arenaBots = (d.arenaBots || []).map(b => ({ body: (b.body || []).map(s => ({ x: s.x, y: s.y })),
-      dir: b.dir ? { x: b.dir.x, y: b.dir.y } : { x: -1, y: 0 },
-      alive: b.alive !== false, score: b.score | 0, acc: b.acc || 0,
-      color: b.color, slot: b.slot, no: b.no }));
+    // 逐条校验 PC 蛇字段并兜底：历史坏存档缺 speed/color/body 等字段时，
+    // 旧版直接恢复 undefined，导致 PC 蛇在 frameCore 的 while(b.acc>=b.speed) 永久冻结。
+    // 这里对每个关键字段给合法默认值，使已存下的坏存档也能在本次进入时自愈，无需清浏览器数据。
+    const endless = gameMode === 19;
+    const palette = endless ? ENDLESS_BOT_COLORS : ARENA_BOT_COLORS;
+    arenaBots = (d.arenaBots || []).map((b, i) => {
+      let body = (b.body || []).map(s => ({ x: s.x, y: s.y })).filter(s => Number.isFinite(s.x) && Number.isFinite(s.y));
+      if (body.length < 1) {                          // 蛇身损坏：按槽位重新生成一条最短蛇
+        const sp = arenaSpawn(b.slot | 0 || i + 1, endless ? ENDLESS_TOTAL : ARENA_BOT_COUNT + 1);
+        body = sp.body;
+      }
+      // speed 必须是有限正数；缺失/非法时按槽位速度档重算（与 resetArena 同源），杜绝 while 恒 false。
+      let speed = Number(b.speed);
+      if (!Number.isFinite(speed) || speed <= 0) speed = botSpeedForSlot(b.slot | 0 || i + 1, endless);
+      const dir = (b.dir && Number.isFinite(b.dir.x) && Number.isFinite(b.dir.y))
+        ? { x: b.dir.x, y: b.dir.y } : { x: -1, y: 0 };
+      const color = (Array.isArray(b.color) && b.color.length >= 4) ? b.color : palette[i % palette.length];
+      return { body: body, dir: dir, alive: b.alive !== false, score: b.score | 0,
+        acc: Number.isFinite(b.acc) ? b.acc : 0, speed: speed,
+        color: color, slot: b.slot | 0 || i + 1, no: b.no | 0 || i + 1 };
+    });
+    // 群雄/无尽模式下若存档里 PC 蛇为空或数量不对，整局视为损坏，拒绝恢复走干净开局。
+    if ((gameMode === 3 || gameMode === 19) && !arenaBots.length) return false;
     endlessBotSeq = d.endlessBotSeq || ENDLESS_BOT_COUNT;
     arenaOver = !!d.arenaOver; arenaOverWin = !!d.arenaOverWin;
     userControl = false; lastUserInputAt = 0; sameDirRun = 0; acc = 0;
@@ -14575,41 +15454,64 @@ linksEl.addEventListener('change', () => {
     // 先彻底停掉旧循环，再按当前画布尺寸重新计时并完整重置
     snakeStop();
     if (!ctx) return;
-    running = true; acc = 0; lastTs = 0; paused = false;
-    resetGame(true);   // CELL、食物数量/计时、分数、蛇身全部重置
-    foodTimer = setInterval(foodTick, 100);
-    raf = requestAnimationFrame(frame);
+    running = true; acc = 0; lastTs = 0; paused = false; lastFrameBeatAt = performance.now(); settleFrames = 0;
+    // resetGame 可能因存档数据异常抛错；用 try-finally 保证食物定时器与帧链必定重建，
+    // 否则 running=true 却没有 rAF 链，画面永久冻结（切换模式/切回坏存档时的卡死路径）。
+    try {
+      resetGame(true);   // CELL、食物数量/计时、分数、蛇身全部重置
+    } catch (e) {
+      try { console.error('[重开] 局面重置异常已拦截:', e); } catch (_) {}
+    } finally {
+      foodTimer = setInterval(foodTick, 100);
+      scheduleFrame();
+    }
   }
   // 切换模式（1 合作 / 2 人机 / 3 群雄 / 4 俄罗斯方块 / 5 2048 / 6 生命游戏）。仅大屏允许；小屏强制模式1。
   // 同步贪吃蛇子模式单选框：仅大屏 + 模式1~3/19 显示；选中项对应当前 gameMode
   function syncSnakeSubUI() {
     const show = snakeMax && ((gameMode >= 1 && gameMode <= 3) || gameMode === 19);
     if (snakeSubModeEl) snakeSubModeEl.hidden = !show;
+    if (snakeRestartBtnEl) snakeRestartBtnEl.hidden = !show;   // R 重开仅在贪吃蛇类模式显示
     if (show) snakeSubRadios.forEach(r => { r.checked = (parseInt(r.value, 10) === gameMode); });
   }
   function switchMode(n) {
     if (!(n >= 1 && n <= 23)) return;
-    if (n !== gameMode && running) saveCurrentGameState();   // 离开当前游戏前先保存局面
+    if (n !== gameMode && running) { try { saveCurrentGameState(); } catch (_) {} }   // 离开当前游戏前先保存局面（存档异常不得阻断切换）
     if ((n >= 1 && n <= 3) || n === 19) lastSnakeSub = n;  // 记住贪吃蛇子模式，供下拉框切回时恢复
     const next = snakeMax ? n : 1;           // 小屏无论选择什么，都保持模式1
     gameMode = next;
-    // 下拉框：模式1~3 统一显示「1. 贪吃蛇」，其余按连续显示序号（2~8）展示
-    if (modeSel) modeSel.value = String(modeToDisplay(next));
-    syncSnakeSubUI();                        // 同步顶部单选框显隐与选中
-    // 大屏下切换模式即记住，刷新页面后再次进大屏也能恢复
-    if (snakeMax) { savedBigMode = next; cookieSet('mp_snake_mode', String(next)); }
-    renderBest();                            // 立即刷新最高分显示（模式3 隐藏）
-    syncTetRivalUI();                        // 模式4/5 且宽度足够时显示「对战」复选框
-    syncTankCtlUI();                         // 切模式立即隐藏/显示坦克控件（模式3/4/5 不会走 updateScore）
-    // 模式3/4/5 由自身分支处理分数行；模式6 需走此调用以显示生命游戏控制条（其分支隐藏其它行）
-    if (gameMode !== 3 && gameMode !== 4 && gameMode !== 5) updateScore();
-    if (running) restartGame();              // 切换模式即完整重置、重新开局
+    // 根治「切换模式卡死」：gameMode 已改，若下方任一 UI 更新抛异常而跳过 restartGame()，
+    // 游戏循环仍是旧模式实例、画面永久冻结。用 try-finally 保证重启必定执行，UI 异常只记录不阻断。
+    try {
+      // 下拉框：模式1~3 统一显示「1. 贪吃蛇」，其余按连续显示序号（2~8）展示
+      if (modeSel) modeSel.value = String(modeToDisplay(next));
+      syncSnakeSubUI();                      // 同步顶部单选框显隐与选中
+      // 大屏下切换模式即记住，刷新页面后再次进大屏也能恢复
+      if (snakeMax) { savedBigMode = next; cookieSet('mp_snake_mode', String(next)); }
+      renderBest();                          // 立即刷新最高分显示（模式3 隐藏）
+      syncTetRivalUI();                      // 模式4/5 且宽度足够时显示「对战」复选框
+      syncTankCtlUI();                       // 切模式立即隐藏/显示坦克控件（模式3/4/5 不会走 updateScore）
+      // 模式3/4/5 由自身分支处理分数行；模式6 需走此调用以显示生命游戏控制条（其分支隐藏其它行）
+      if (gameMode !== 3 && gameMode !== 4 && gameMode !== 5) updateScore();
+    } catch (e) {
+      try { console.error('[切换模式] UI 更新异常已拦截:', e); } catch (_) {}
+    } finally {
+      if (running) restartGame();            // 切换模式即完整重置、重新开局（无论如何都执行）
+    }
   }
   // 页面刷新/关闭/隐藏：保存当前游戏局面，供下次进入恢复
   const gamePageHide = () => { if (running && snakeMax) { try { saveCurrentGameState(); } catch (_) {} } };
   window.addEventListener('pagehide', gamePageHide);
   window.addEventListener('beforeunload', gamePageHide);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) gamePageHide(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) gamePageHide();
+    else if (running) {
+      // 切回前台：丢弃后台停留期间累积的时间差，重置各步进累加器，
+      // 避免首帧 dt 巨大导致蛇「狂奔」或误判结算；lastTs 归零由 frame 自行重建。
+      lastTs = 0; acc = 0; accCpu = 0; lastFrameBeatAt = performance.now();
+      if (gameMode === 3 || gameMode === 19) for (const b of arenaBots) b.acc = 0;
+    }
+  });
   if (modeSel) {
     modeSel.addEventListener('change', () => {
       const v = parseInt(modeSel.value, 10);
@@ -14679,6 +15581,10 @@ linksEl.addEventListener('change', () => {
   // 点击最高分清零对应记录（人工 / 电脑）
   if (barBestHumanEl) barBestHumanEl.addEventListener('click', () => clearBest('human'));
   if (barBestCpuEl) barBestCpuEl.addEventListener('click', () => clearBest('cpu'));
+  // 贪吃蛇「R 重开」按钮：重新开一局（与键盘 R 等效）
+  if (snakeRestartBtnEl) snakeRestartBtnEl.addEventListener('click', () => {
+    if (running && back.hidden === false) restartGame();
+  });
 
   function toggleSnakeMax(force) {
     // 未解锁时禁止进入大屏游戏模式：答题总分 ≥100 或连点版本号 6 次后方可进入（静默，不弹提示）
@@ -14715,10 +15621,18 @@ linksEl.addEventListener('change', () => {
     restartGame();
   }
   if (canvas) canvas.addEventListener('click', () => {
+    // 关于框小屏：知识库积分达标（累计总分≥100，即已解锁）时，鼠标点击画布可直接进入大屏；
+    // 未解锁时仍仅键盘控制，鼠标点击不触发任何游戏操作（隐藏快捷键 B 仍可绕过门槛）。
+    if (!snakeMax) {
+      if (isGameUnlocked()) toggleSnakeMax();
+      return;
+    }
     // 模式6 生命游戏：画布点击/拖动用于绘制细胞，不触发大小屏切换
     if (gameMode === 6) return;
     // 模式7~18 小游戏：画布点击用于游戏操作（落子/推箱/填数等），不触发大小屏切换
     if (isArcade(gameMode)) return;
+    // 大屏下的手势游戏（贪吃蛇/俄罗斯方块/2048）：点击已由 pointer 手势层接管，不切换大小屏
+    if (!back.hidden && isGestureMode(gameMode)) return;
     // 模式5 通关画面：点击优先用于「继续挑战」，不触发大小屏切换
     if (gameMode === 5 && g2048.won && !g2048.keepPlaying) {
       g2048.keepPlaying = true; draw(); return;
@@ -14741,6 +15655,8 @@ linksEl.addEventListener('change', () => {
     };
     canvas.addEventListener('pointerdown', (e) => {
       if (back.hidden || !running) return;
+      // 关于框小屏：仅键盘控制，不响应任何鼠标/触摸游戏操作
+      if (!snakeMax) return;
       // 模式7~18：转发给当前小游戏（落子/插旗/拍翅/射击/填数/跳吃/移动等）
       if (isArcade(gameMode)) {
         // 点击画布时把焦点从下拉框移开：下拉框（选模式/尺寸/关卡）选完后焦点常停留其上，
@@ -14748,7 +15664,20 @@ linksEl.addEventListener('change', () => {
         if (document.activeElement && document.activeElement.tagName === 'SELECT' &&
             document.activeElement !== document.body) document.activeElement.blur();
         const p = arcadePt(e);
+        if (isGestureMode(gameMode)) {                 // 手势游戏：交给手势层解析，不直接发 down
+          e.preventDefault();
+          gestureDown(p.x, p.y, e.button);
+          try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+          return;
+        }
         if (arcadePointer('down', p.x, p.y, e.button)) { e.preventDefault(); updateScore(); draw(); }
+        return;
+      }
+      if (isGestureMode(gameMode)) {                   // 非 arcade 的手势游戏（贪吃蛇/俄罗斯方块/2048）
+        e.preventDefault();
+        const p = arcadePt(e);
+        gestureDown(p.x, p.y, e.button);
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
         return;
       }
       if (gameMode !== 6) return;
@@ -14764,6 +15693,9 @@ linksEl.addEventListener('change', () => {
       updateLifeBar(); draw();
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (!snakeMax) return;   // 关于框小屏：仅键盘控制
+      // 手势游戏：更新手势移动状态（识别拖动/取消长按）
+      if (isGestureMode(gameMode) && gp.active) { const p = arcadePt(e); gestureMove(p.x, p.y); return; }
       // 模式7~18：转发 move 事件（打砖块用鼠标移动挡板）
       if (isArcade(gameMode)) {
         const p = arcadePt(e);
@@ -14787,13 +15719,20 @@ linksEl.addEventListener('change', () => {
     // 小游戏：鼠标松开/取消时转发 'up'（太空侵略者「按住连发」据此停止）。
     // 挂到 window 上兜底，保证在画布外松开鼠标也能正确停止连发。
     const arcadeUp = (e) => {
+      if (!snakeMax) return;   // 关于框小屏：仅键盘控制
+      // 手势游戏：抬手结算为 tap/dbl/drag
+      if (isGestureMode(gameMode) && gp.active) {
+        const p = arcadePt(e);
+        gestureUp(p.x, p.y);
+        return;
+      }
       if (isArcade(gameMode)) {
         const p = arcadePt(e);
         if (arcadePointer('up', p.x, p.y, e.button || 0)) { updateScore(); draw(); }
       }
     };
     window.addEventListener('pointerup', arcadeUp);
-    window.addEventListener('pointercancel', arcadeUp);
+    window.addEventListener('pointercancel', (e) => { if (snakeMax && isGestureMode(gameMode)) gestureCancel(); });
   }
 
   // 兜底：任何来源导致画布显示尺寸变化后，都校正一次缓冲区分辨率并重绘，
@@ -14805,14 +15744,13 @@ linksEl.addEventListener('change', () => {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h || (w === lastW && h === lastH)) return;
       lastW = w; lastH = h;
-      sizeCanvas();
+      syncCanvasForResize();   // 仅同步像素尺寸，不重算贪吃蛇逻辑网格（缩放不重开、不越界撞墙）
       draw();
     }).observe(canvas);
   }
 
   const DIRS = { ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
-                 ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
-                 w: { x: 0, y: -1 }, s: { x: 0, y: 1 }, d: { x: 1, y: 0 } };
+                 ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 } };
   document.addEventListener('keydown', (e) => {
     if (back.hidden || !running) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;   // 组合键（如 alt+a 打开信息框）交给全局处理
@@ -14851,10 +15789,9 @@ linksEl.addEventListener('change', () => {
       if (arcadeKey(e)) { updateScore(); draw(); }
       return;
     }
-    // 模式5 2048：方向键 / WASD 滑动合并；空格用于通关后继续挑战
+    // 模式5 2048：方向键滑动合并；空格用于通关后继续挑战
     if (gameMode === 5) {
-      const G = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
-                  a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+      const G = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
       if (e.key === ' ' && g2048.won && !g2048.keepPlaying) {
         e.preventDefault(); g2048.keepPlaying = true; draw(); return;
       }
@@ -14874,19 +15811,21 @@ linksEl.addEventListener('change', () => {
         draw();
         return;
       }
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'd', 'w', 's'].includes(e.key)) {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) {
         e.preventDefault();
         if (tetMain.over) return;
         tetMain.ai = false; tetMain.lastInputAt = performance.now();   // 玩家接管，开始 4 秒空闲倒计时
         if (e.key === 'ArrowLeft') tetMain.move(-1);
-        else if (e.key === 'ArrowRight' || e.key === 'd') tetMain.move(1);
-        else if (e.key === 'ArrowUp' || e.key === 'w') tetMain.rotate();
-        else if (e.key === 'ArrowDown' || e.key === 's') { tetMain.step(); updateScore(); }
+        else if (e.key === 'ArrowRight') tetMain.move(1);
+        else if (e.key === 'ArrowUp') tetMain.rotate();
+        else if (e.key === 'ArrowDown') { tetMain.step(); updateScore(); }
         else if (e.key === ' ') { tetMain.hardDrop(); updateScore(); }
         draw();
       }
       return;
     }
+    // 模式1/2/3/19：R 键重新开一局（与界面「R 重开」按钮等效）
+    if (e.key === 'r' || e.key === 'R') { e.preventDefault(); restartGame(); return; }
     // 模式1/2/3：A 键立即交还 AI（自动寻路），清空手动接管状态
     if (e.key === 'a' || e.key === 'A') {
       e.preventDefault();
@@ -14898,29 +15837,7 @@ linksEl.addEventListener('change', () => {
     const d = DIRS[e.key];
     if (!d) return;
     e.preventDefault();
-    userControl = true;
-    lastUserInputAt = performance.now();
-    const same = (d.x === dir.x && d.y === dir.y);       // 同向
-    const opposite = (d.x === -dir.x && d.y === -dir.y); // 反向（180°）
-    if (same) {
-      // 同向按键：需连续按 2 次以上才加速（每步毫秒减小，下限 SPEED_MIN）。
-      // 忽略长按产生的 repeat 事件，加速后计数归零，避免手动操作越按越快。
-      if (!e.repeat) {
-        sameDirRun++;
-        if (sameDirRun >= 2) {
-          speed = Math.max(SPEED_MIN, speed - SPEED_STEP);
-          sameDirRun = 0;
-        }
-      }
-    } else if (opposite) {
-      // 反向按键：减速（每步毫秒增大），上限 SPEED_MAX；不掉头
-      speed = Math.min(SPEED_MAX, speed + SPEED_STEP);
-      sameDirRun = 0;
-    } else {
-      // 其它方向（垂直转向）：改变方向，速度不变
-      dir = d;
-      sameDirRun = 0;
-    }
+    snakeApplyDir(d, e.repeat);
   });
   // keyup：坦克大战/炸弹人用按键状态驱动连续移动，松开方向键需清除对应状态以平滑停止。
   document.addEventListener('keyup', (e) => {
@@ -14931,9 +15848,10 @@ linksEl.addEventListener('change', () => {
   window.addEventListener('blur', () => {
     if (gameMode === 17 || gameMode === 18) arcadeKeyUp({ key: '' });
   });
+  // 改变屏幕大小不重开任何游戏：画布像素尺寸同步与重绘统一由上方 ResizeObserver 负责
+  // （已改用 syncCanvasForResize，不重算贪吃蛇逻辑网格，避免窗口变小让蛇越界撞墙）。
   window.addEventListener('resize', () => {
     syncTetRivalUI();                        // 宽度跨过阈值时显示/隐藏「对战」复选框
-    if (running) resetGame(false);
   });
 
   // 进入「关于」标签页：刷新内核/PHP 版本并启动贪吃蛇（原弹窗 open 逻辑）
@@ -15558,7 +16476,7 @@ boot();
       <div class="time-block">
         <div class="time-block-head">
           <button class="time-cal-btn" id="timePickA" title="打开日历选择时间 A" aria-label="打开日历选择时间 A">📅</button>
-          <span class="time-tag">时间 A</span>
+          <span class="time-tag" id="timeTagA" title="点击填入当前时间（同「当前时间 → A」）" role="button">时间 A</span>
           <span class="time-fmt-badge" id="timeFmtA">未输入</span>
         </div>
         <div class="time-input-line">
@@ -15575,7 +16493,7 @@ boot();
       <div class="time-block">
         <div class="time-block-head">
           <button class="time-cal-btn" id="timePickB" title="打开日历选择时间 B" aria-label="打开日历选择时间 B">📅</button>
-          <span class="time-tag">时间 B</span>
+          <span class="time-tag" id="timeTagB" title="点击填入当前时间（同「当前时间 → B」）" role="button">时间 B</span>
           <span class="time-fmt-badge" id="timeFmtB">未输入</span>
         </div>
         <div class="time-input-line">
@@ -15618,7 +16536,7 @@ boot();
   <div class="calc-subpage" data-subpage="unit" hidden>
     <div class="calc-card">
       <h3>单位换算</h3>
-      <p class="calc-desc">选择类别与子类后，在第一行输入数值与原单位，第二行即时给出换算结果与目标单位。覆盖长度、面积、体积、质量、时间、温度、速度、力、能量、功率、压强、频率、角度、数据与电学等常用单位（分类参考 Qalculate!）。点击结果框可复制。</p>
+      <p class="calc-desc">选择类别与子类后，在第一行输入数值与原单位，第二行即时给出换算结果与目标单位。覆盖长度、面积、体积、质量、时间、温度、速度、力、能量、功率、压强、频率、角度、数据与电学等常用单位（分类参考 Qalculate!），并含亩 / 分 / 顷、尺 / 寸、斤 / 两 / 担、时辰 / 刻等中国市制单位。点击结果框可复制。</p>
 
       <div class="unit-head">
         <div class="calc-field">
@@ -15760,7 +16678,7 @@ boot();
         <span class="ver-badge"><span class="ver-badge-l">当前内核版本</span><span class="ver-badge-r vb-blue" id="aboutVersion">检测中…</span></span>
         <span class="ver-badge"><span class="ver-badge-l">PHP 版本</span><span class="ver-badge-r vb-orange" id="aboutPhpVersion">检测中…</span></span>
         <span class="ver-badge"><span class="ver-badge-l">知识库版本</span><span class="ver-badge-r vb-purple" id="aboutKbVersion">检测中…</span></span>
-        <span class="ver-badge" id="appVersionBadge"><span class="ver-badge-l">程序版本</span><span class="ver-badge-r" id="appVersionBody">2.9.12</span></span>
+        <span class="ver-badge" id="appVersionBadge"><span class="ver-badge-l">程序版本</span><span class="ver-badge-r" id="appVersionBody">2.10.165</span></span>
       </div>
       <div class="about-ver-row">
         <div class="about-credit-links">
@@ -15827,20 +16745,21 @@ boot();
             <option value="19">19. 数字华容道</option>
             <option value="20">20. 经典华容道</option>
           </select>
-          <!-- 坦克选关/AI 队员：右上角控件，与模式选择框同一行；AI 用复选框一键切换 -->
-          <span class="about-snake-bar-right" id="tankRightCtl" hidden><select id="tankLevelSel" class="mines-size-sel" aria-label="选择坦克大战关卡" title="坦克大战：选择已解锁关卡 / 无尽战场"></select><label class="about-snake-bar-rival" id="tankAILabel" title="勾选后出现一台蓝色 AI 友军坦克协助作战"><input type="checkbox" id="tankAIChk"> AI 队员</label></span>
+          <!-- 坦克选关/AI 坦克：右上角控件，与模式选择框同一行；AI 用复选框一键切换 -->
+          <span class="about-snake-bar-right" id="tankRightCtl" hidden><select id="tankLevelSel" class="mines-size-sel" aria-label="选择坦克大战关卡" title="坦克大战：选择已解锁关卡 / 无尽战场"></select><label class="about-snake-bar-rival" id="tankAILabel" title="勾选后出现一台蓝色 AI 坦克协助作战"><input type="checkbox" id="tankAIChk"> AI 坦克</label></span>
           <div class="about-snake-submode" id="snakeSubMode" title="贪吃蛇子模式" hidden>
             <label><input type="radio" name="snakeSub" value="1" checked>合作模式</label>
             <label><input type="radio" name="snakeSub" value="2">人机对战</label>
             <label><input type="radio" name="snakeSub" value="3">群雄争霸</label>
             <label><input type="radio" name="snakeSub" value="19">无尽</label>
           </div>
+          <button type="button" class="soko-btn soko-btn-ghost" id="snakeRestartBtn" title="重新开始本局（R）" hidden>R 重开</button>
           <b class="about-snake-bar-score" id="snakeBarScore"><span class="manual" id="barHumanScore">0</span><span class="sep" id="barSep">:</span><span class="auto" id="barOtherScore">0</span></b>
           <b class="about-snake-bar-best" id="barBest">最高分 <span class="hb" id="barBestHuman" title="点击清零最高分">0</span><span id="barBestCpuWrap" hidden> · <span class="cb" id="barBestCpu" title="点击清零电脑最高分">0</span></span></b>
           <div class="about-snake-bar-arena" id="arenaScoreBar" hidden></div>
           <b class="about-snake-bar-tetris" id="tetrisScoreBar" hidden>得分 <span id="tetScore">0</span> · 消行 <span id="tetLines">0</span> · 等级 <span id="tetLevel">1</span></b>
           <b class="about-snake-bar-tetris" id="g2048ScoreBar" hidden>得分 <span id="g2048Score">0</span></b>
-          <b class="about-snake-bar-tetris" id="arcadeScoreBar" hidden><button type="button" id="sokoRandomBtn" class="soko-btn" title="随机生成一个全新关卡（不占用 1~999 关号）" hidden>随机生成关卡</button><button type="button" id="sokoRestartBtn" class="soko-btn soko-btn-ghost" title="重新开始本关：布局不变、步数清零" hidden>重新开始本关</button><span id="arcadeInfo"><span class="ai-pre"></span><select id="sokobanLevelSel" class="mines-size-sel" aria-label="选择推箱子关卡" title="推箱子关卡：选择后从该关开始" hidden></select><select id="bomberLevelSel" class="mines-size-sel" aria-label="选择炸弹人关卡" title="炸弹人：选择已解锁关卡" hidden></select><span class="ai-text"></span><span class="ai-sep">　</span><span class="ai-tip"></span></span><select id="minesSizeSel" class="mines-size-sel" aria-label="选择扫雷棋盘大小" title="扫雷棋盘大小" hidden></select><select id="mazeSizeSel" class="mines-size-sel" aria-label="选择迷宫大小" title="迷宫大小" hidden></select><select id="mazeStyleSel" class="mines-size-sel" aria-label="选择迷宫墙壁风格" title="迷宫墙壁风格" hidden></select><select id="breakoutLevelSel" class="mines-size-sel" aria-label="选择打砖块关卡" title="打砖块起始关卡" hidden></select><select id="pegBoardSel" class="mines-size-sel" aria-label="选择独立钻石棋盘" title="独立钻石棋盘" hidden></select><select id="slideSizeSel" class="mines-size-sel" aria-label="选择数字华容道尺寸" title="数字华容道：选择长宽" hidden></select><select id="slideThemeSel" class="mines-size-sel" aria-label="选择数字华容道方块主题" title="数字华容道：数字方块配色主题" hidden></select><select id="klotskiLayoutSel" class="mines-size-sel" aria-label="选择经典华容道布局" title="经典华容道：选择经典布局" hidden></select><select id="klotskiThemeSel" class="mines-size-sel" aria-label="选择经典华容道棋子主题" title="经典华容道：棋子配色主题" hidden></select><button type="button" id="klotskiHintBtn" class="soko-btn" title="本局首次免费提示，高亮下一步移动" hidden>💡 提示</button><select id="gomokuColorSel" class="mines-size-sel" aria-label="选择五子棋执子颜色" title="五子棋：选择执黑或执白" hidden></select><select id="reversiColorSel" class="mines-size-sel" aria-label="选择黑白棋执子颜色" title="黑白棋：选择执黑或执白" hidden></select><select id="jewelThemeSel" class="mines-size-sel" aria-label="选择钻石迷阵宝石主题" title="钻石迷阵：宝石配色主题" hidden></select><select id="jewelSizeSel" class="mines-size-sel" aria-label="选择钻石迷阵棋盘尺寸" title="钻石迷阵：棋盘大小" hidden></select><span id="jewelAchv" class="jewel-achv" hidden></span><select id="freecellThemeSel" class="mines-size-sel" aria-label="选择空当接龙桌面主题" title="空当接龙：桌面主题" hidden></select></b>
+          <b class="about-snake-bar-tetris" id="arcadeScoreBar" hidden><button type="button" id="sokoRandomBtn" class="soko-btn" title="随机生成一个全新关卡（不占用 1~999 关号）" hidden>随机生成关卡</button><button type="button" id="sokoRestartBtn" class="soko-btn soko-btn-ghost" title="重新开始本关：布局不变、步数清零" hidden>重新开始本关</button><span id="arcadeInfo"><span class="ai-pre"></span><select id="sokobanLevelSel" class="mines-size-sel" aria-label="选择推箱子关卡" title="推箱子关卡：选择后从该关开始" hidden></select><select id="bomberLevelSel" class="mines-size-sel" aria-label="选择炸弹人关卡" title="炸弹人：选择已解锁关卡" hidden></select><span class="ai-text"></span><span class="ai-sep">　</span><span class="ai-tip"></span></span><button type="button" id="bomberRemoteBtn" class="soko-btn bomber-remote-btn" title="引爆遥控炸弹（等同 F 键）" hidden>💣</button><select id="minesSizeSel" class="mines-size-sel" aria-label="选择扫雷棋盘大小" title="扫雷棋盘大小" hidden></select><select id="mazeSizeSel" class="mines-size-sel" aria-label="选择迷宫大小" title="迷宫大小" hidden></select><select id="mazeStyleSel" class="mines-size-sel" aria-label="选择迷宫墙壁风格" title="迷宫墙壁风格" hidden></select><select id="breakoutLevelSel" class="mines-size-sel" aria-label="选择打砖块关卡" title="打砖块起始关卡" hidden></select><select id="pegBoardSel" class="mines-size-sel" aria-label="选择独立钻石棋盘" title="独立钻石棋盘" hidden></select><select id="slideSizeSel" class="mines-size-sel" aria-label="选择数字华容道尺寸" title="数字华容道：选择长宽" hidden></select><select id="slideThemeSel" class="mines-size-sel" aria-label="选择数字华容道方块主题" title="数字华容道：数字方块配色主题" hidden></select><select id="klotskiLayoutSel" class="mines-size-sel" aria-label="选择经典华容道布局" title="经典华容道：选择经典布局" hidden></select><select id="klotskiThemeSel" class="mines-size-sel" aria-label="选择经典华容道棋子主题" title="经典华容道：棋子配色主题" hidden></select><button type="button" id="klotskiHintBtn" class="soko-btn" title="本局首次免费提示，高亮下一步移动" hidden>💡 提示</button><select id="gomokuColorSel" class="mines-size-sel" aria-label="选择五子棋执子颜色" title="五子棋：选择执黑或执白" hidden></select><select id="reversiColorSel" class="mines-size-sel" aria-label="选择黑白棋执子颜色" title="黑白棋：选择执黑或执白" hidden></select><select id="jewelThemeSel" class="mines-size-sel" aria-label="选择钻石迷阵宝石主题" title="钻石迷阵：宝石配色主题" hidden></select><select id="jewelSizeSel" class="mines-size-sel" aria-label="选择钻石迷阵棋盘尺寸" title="钻石迷阵：棋盘大小" hidden></select><span id="jewelAchv" class="jewel-achv" hidden></span><select id="freecellThemeSel" class="mines-size-sel" aria-label="选择空当接龙桌面主题" title="空当接龙：桌面主题" hidden></select></b>
           <div class="about-snake-bar-life" id="lifeScoreBar" hidden>
             <span>世代 <b id="lifeGen">0</b></span>
             <span>存活 <b id="lifeAlive">0</b></span>
@@ -16948,8 +17867,13 @@ boot();
   [timeInputA, timeInputB].forEach(function (el) { el.addEventListener('input', computeTime); });
   $('timeClearA').addEventListener('click', function () { timeInputA.value = ''; computeTime(); timeInputA.focus(); });
   $('timeClearB').addEventListener('click', function () { timeInputB.value = ''; computeTime(); timeInputB.focus(); });
-  $('timeNowA').addEventListener('click', function () { timeInputA.value = new Date().toISOString(); computeTime(); });
-  $('timeNowB').addEventListener('click', function () { timeInputB.value = new Date().toISOString(); computeTime(); });
+  function fillNowA() { timeInputA.value = new Date().toISOString(); computeTime(); }
+  function fillNowB() { timeInputB.value = new Date().toISOString(); computeTime(); }
+  $('timeNowA').addEventListener('click', fillNowA);
+  $('timeNowB').addEventListener('click', fillNowB);
+  // 点击「时间 A / 时间 B」标签等同下方「当前时间 → A / B」按钮
+  $('timeTagA').addEventListener('click', fillNowA);
+  $('timeTagB').addEventListener('click', fillNowB);
   $('timeSwapAB').addEventListener('click', function () {
     var t = timeInputA.value; timeInputA.value = timeInputB.value; timeInputB.value = t; computeTime();
   });
@@ -17077,7 +18001,8 @@ boot();
       ]},
       { name: '中国市制', units: [
         uLin('里', '里', 500), uLin('丈', '丈', 10 / 3), uLin('尺', '尺', 1 / 3),
-        uLin('寸', '寸', 1 / 30), uLin('分', '分', 1 / 300)
+        uLin('寸', '寸', 1 / 30), uLin('分', '分', 1 / 300),
+        uLin('厘', '厘', 1 / 3000), uLin('毫', '毫', 1 / 30000)
       ]},
       { name: '天文', units: [
         uLin('ly', '光年', 9.4607304725808e15), uLin('au', '天文单位', 1.495978707e11),
@@ -17094,6 +18019,12 @@ boot();
         uLin('mi²', '平方英里', 2589988.110336), uLin('ac', '英亩', 4046.8564224),
         uLin('yd²', '平方码', 0.83612736), uLin('ft²', '平方英尺', 0.09290304),
         uLin('in²', '平方英寸', 0.00064516)
+      ]},
+      { name: '中国市制', units: [
+        uLin('顷', '顷(100亩)', 200000 / 3), uLin('亩', '亩(60平方丈)', 2000 / 3),
+        uLin('分', '分(1/10亩)', 200 / 3), uLin('厘', '厘(1/10分)', 20 / 3),
+        uLin('平方丈', '平方丈', 100 / 9), uLin('平方尺', '平方尺', 1 / 9),
+        uLin('平方寸', '平方寸', 1 / 900)
       ]}
     ]},
     { key: 'volume', name: '体积', base: 'm³', subs: [
@@ -17109,6 +18040,10 @@ boot();
       { name: '英制', units: [
         uLin('gal', '加仑(英)', 0.00454609), uLin('pt', '品脱(英)', 0.00056826125),
         uLin('floz', '液量盎司(英)', 2.84130625e-5)
+      ]},
+      { name: '中国市制', units: [
+        uLin('石', '石(100升)', 0.1), uLin('斗', '斗(10升)', 0.01),
+        uLin('升(市)', '升', 0.001), uLin('合', '合(1/10升)', 1e-4)
       ]}
     ]},
     { key: 'mass', name: '质量', base: 'kg', subs: [
@@ -17123,7 +18058,8 @@ boot();
         uLin('oz', '盎司', 0.028349523125), uLin('gr', '格令', 6.479891e-5)
       ]},
       { name: '中国市制', units: [
-        uLin('斤', '斤', 0.5), uLin('两', '两', 0.05), uLin('钱', '钱', 0.005)
+        uLin('担', '担(100斤)', 50), uLin('斤', '斤', 0.5), uLin('两', '两', 0.05),
+        uLin('钱', '钱', 0.005), uLin('厘', '厘(1/10钱)', 0.0005)
       ]}
     ]},
     { key: 'time', name: '时间', base: 's', subs: [
@@ -17132,6 +18068,10 @@ boot();
         uLin('周', '周', 604800), uLin('天', '天', 86400), uLin('时', '小时', 3600),
         uLin('分', '分钟', 60), uLin('秒', '秒', 1), uLin('ms', '毫秒', 1e-3),
         uLin('µs', '微秒', 1e-6), uLin('ns', '纳秒', 1e-9)
+      ]},
+      { name: '中国计时', units: [
+        uLin('时辰', '时辰(2小时)', 7200), uLin('刻', '刻(15分钟)', 900),
+        uLin('更', '更(2小时)', 7200), uLin('炷香', '一炷香(约30分钟)', 1800)
       ]}
     ]},
     { key: 'temperature', name: '温度', base: 'K', minBase: 0, subs: [

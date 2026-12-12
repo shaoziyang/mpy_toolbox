@@ -57,6 +57,8 @@
   [鸣谢](#credits)
 - [Project Home](#project-home)  
   [项目主页](#project-home)
+- [Online Demo](#online-demo)  
+  [在线演示](#在线演示)
 
 ---
 
@@ -560,4 +562,14 @@ The format is `major.minor.build`.
 
 - [![github](https://img.shields.io/badge/github-black?logo=github) GitHub](https://github.com/shaoziyang/MicroPythonPlayground)
 - [![gitee](https://img.shields.io/badge/gitee-red?logo=gitee) Gitee](https://gitee.com/shaoziyang/MicroPythonPlayground)
- 
+
+## Online Demo
+## 在线演示
+
+Try it right in the browser first:  
+可先在浏览器中体验：
+
+- https://shaoziyang.github.io/mpy_toolbox/
+- https://mpytoolbox.netlify.app/
+- https://mpy.cu.ma/mpy/
+- https://mpy.lxi.be/

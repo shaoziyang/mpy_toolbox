@@ -1,11 +1,11 @@
 <?php
 /**
- * MicroPython Playground —— 内核本地更新脚本
+ * MicroPython ToolBox —— 内核本地更新脚本
  *
- * 由 micropython-playground.html 的「更新到本地」按钮调用：
+ * 由 index.html 的「更新到本地」按钮调用：
  *   POST update.php   body: version=1.29.0-6
  * 从多个 CDN 依次尝试下载 micropython.wasm 与 micropython.mjs，
- * 覆盖前先把原文件备份为 .bak（如 micropython.wasm.bak），再写入本脚本所在目录。
+ * 覆盖前先把原文件备份为 .bak（如 js/micropython.wasm.bak），再写入本脚本同目录的 js/。
  * 全部 CDN 失败才返回失败；备份失败则中止该文件的覆盖。
  *
  * 返回 JSON：
@@ -103,9 +103,13 @@ function mp_fetch(string $url, int $timeout = 30)
     return false;
 }
 
-$dir = __DIR__;
+/* 内核文件放在页面同目录的 js/ 下（与 build.py、页面加载路径保持一致） */
+$dir = __DIR__ . DIRECTORY_SEPARATOR . 'js';
+if (!is_dir($dir) && !@mkdir($dir, 0777, true) && !is_dir($dir)) {
+    mp_out(['ok' => false, 'version' => $version, 'error' => '无法创建 js/ 目录：' . $dir]);
+}
 if (!is_writable($dir)) {
-    mp_out(['ok' => false, 'version' => $version, 'error' => '目录不可写，无法覆盖内核文件：' . $dir]);
+    mp_out(['ok' => false, 'version' => $version, 'error' => 'js/ 目录不可写，无法覆盖内核文件：' . $dir]);
 }
 
 $results = [];

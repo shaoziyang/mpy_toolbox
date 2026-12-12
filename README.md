@@ -1,336 +1,563 @@
-# MicroPython Playground
+# MicroPython ToolBox
+# MicroPython 工具箱
 
-> 一个基于 **WebAssembly** 的本地 MicroPython 交互式运行环境。代码全部在浏览器内编译执行，无需连接后端，打开即可用。
+> A local interactive MicroPython runtime and debugging tool built on **WebAssembly** and **WebSerial**. It is also an extensible multi-purpose toolbox with custom example and knowledge-base libraries, file and HTTP modes, and automatic MicroPython kernel updates. At its simplest, a single `index.html` file is enough.  
+> 基于 **WebAssembly** 与 **WebSerial** 的本地 MicroPython 交互式运行环境与调试工具，也是一个可扩展的多功能 MicroPython 工具箱：支持自定义示例库与知识库，支持文件模式与 HTTP 模式，并可自动更新 MicroPython 内核。极简的情况下，只需要一个 `index.html` 文件。
 
-![版本](https://img.shields.io/badge/version-v2.10.165-brightgreen.svg) ![内核](https://img.shields.io/badge/kernel-MicroPython-blue.svg) ![License](https://img.shields.io/badge/license-MIT-lightgrey.svg)
+![License](https://img.shields.io/badge/license-MIT-orange.svg) ![Version](https://img.shields.io/badge/version-v2.18.220-brightgreen.svg) ![Kernel](https://img.shields.io/badge/kernel-MicroPython-blue.svg) ![AI](https://img.shields.io/badge/AI-WorkBuddy-00CC9F) [![github](https://img.shields.io/badge/github-black?logo=github)](https://github.com/shaoziyang/MicroPythonPlayground) [![gitee](https://img.shields.io/badge/gitee-red?logo=gitee)](https://gitee.com/shaoziyang/MicroPythonPlayground)
 
-一个单文件 HTML 应用，把 MicroPython 解释器（`micropython.wasm`）搬进浏览器，提供带语法高亮的编辑器、REPL 交互、两级示例库与贪吃蛇彩蛋。支持直接用 `file://` 双击打开，也支持部署到任意静态服务器或 PHP 环境。
-
----
-
+## Table of Contents
 ## 目录
 
-- [主要功能](#主要功能)
-- [文件清单](#文件清单)
-- [使用说明](#使用说明)
-- [示例程序](#示例程序)
-- [快捷键](#快捷键)
-- [升级方式](#升级方式)
-- [贪吃蛇彩蛋](#贪吃蛇彩蛋)
-- [WorkBuddy 开发过程](#workbuddy-开发过程)
-- [鸣谢](#鸣谢)
+- [Main Features](#main-features)  
+  [主要功能](#main-features)
+- [File List](#file-list)  
+  [文件清单](#file-list)
+- [Usage](#usage)  
+  [使用说明](#usage)
+  - [File Mode](#file-mode)  
+    [文件模式](#file-mode)
+  - [HTTP Mode](#http-mode)  
+    [HTTP 模式](#http-mode)
+  - [REPL / Terminal](#repl--terminal)  
+    [REPL / 终端](#repl--terminal)
+  - [Kernel File System](#kernel-file-system)  
+    [内核文件系统](#kernel-file-system)
+  - [wasm File System Persistence](#wasm-file-system-persistence)  
+    [wasm 文件系统持久化](#wasm-file-system-persistence)
+  - [Multi-file Editor and File List](#multi-file-editor-and-file-list)  
+    [多文件编辑器与文件列表](#multi-file-editor-and-file-list)
+- [Toolbox](#toolbox)  
+  [工具箱](#toolbox)
+  - [Auto-copy Results on Click](#auto-copy-results-on-click)  
+    [点击结果自动复制](#auto-copy-results-on-click)
+- [Example Library](#example-library)  
+  [示例库](#example-library)
+  - [Built-in Examples](#built-in-examples)  
+    [内置示例程序](#built-in-examples)
+- [Knowledge Base](#knowledge-base)  
+  [知识库](#knowledge-base)
+- [Data Import / Export](#data-import--export)  
+  [数据导入 / 导出](#data-import--export)
+- [Context Menu](#context-menu)  
+  [右键菜单](#context-menu)
+- [Keyboard Shortcuts](#keyboard-shortcuts)  
+  [快捷键](#keyboard-shortcuts)
+- [Updating](#updating)  
+  [更新方式](#updating)
+- [Snake and Easter Eggs](#snake-and-easter-eggs)  
+  [贪吃蛇和彩蛋](#snake-and-easter-eggs)
+- [WorkBuddy Development History](#workbuddy-development-history)  
+  [WorkBuddy 开发过程](#workbuddy-development-history)
+  - [Design Principles](#design-principles)  
+    [设计取向](#design-principles)
+  - [Version Numbering](#version-numbering)  
+    [版本号规则](#version-numbering)
+- [Credits](#credits)  
+  [鸣谢](#credits)
+- [Project Home](#project-home)  
+  [项目主页](#project-home)
 
 ---
 
+## Main Features
 ## 主要功能
 
-| 功能          | 说明                                                         |
-| ----------- | ---------------------------------------------------------- |
-| **编辑器**     | Python 语法高亮，亮/暗双主题；**多文件标签页**编辑，当前文件运行                    |
-| **标签页样式**   | 顶部页签采用浏览器风格，活动/非活动配色明显不同；选项页可选浏览器 / 卡片 / 胶囊 / 下划线四种样式，即时生效并持久化    |
-| **/flash 文件列表** | 编辑器左侧显示 `/flash` 文件，可新建文件/文件夹、打开、修改、保存、删除；右键菜单含新建文件夹；顶部侧栏图标按钮可显示/隐藏 |
-| **REPL 交互** | 支持交互输入、表达式回显、`Tab` 补全与 `Ctrl+D` 软复位                         |
-| **两级示例菜单**  | 15 个分类、100+ 示例程序，按类别浏览，点击示例在**新建文件**中打开                    |
-| **常用链接**    | 内置 MicroPython 官方/文档/固件/中文社区等快捷入口                          |
-| **内核更新**    | 检查并更新内核，支持多 CDN 回退与 PHP 本地更新                               |
-| **分区布局**    | 上下/左右布局切换，拖动分割条调整，双击重置                                     |
-| **本地持久化**   | 代码、主题与布局自动保存，刷新不丢失（file 模式用 localStorage，HTTP 模式兼容 Cookie） |
-| **文件系统持久化**  | 整个 wasm 文件系统（`/flash`、`/lib` 与根目录新建内容，排除 `/dev` 等虚拟目录）存入 localStorage，重载或重建内核后仍在 |
-| **计算工具**        | 独立「计算」标签页：进制转换（整数/浮点、2–36 互转）+ 校验（CRC-4~128、10 种校验和、文件多算法摘要）+ 时间（多格式互转、农历/节气、详细时间信息、双时间差）+ 单位（24 大类、含子类的相互换算，实时计算与交换） |
-| **版本探测**    | 「关于」框显示内核版本、程序版本与 PHP 版本                                   |
-| **贪吃蛇彩蛋**   | 信息框里的小惊喜，等你来发现                                             |
+| Feature<br>功能              | Description<br>说明                                                                                                                                                                                          |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Editor**<br>**编辑器**            | Python syntax highlighting, light/dark themes; **multi-file tab editing**, run the current file<br>Python 语法高亮，亮/暗双主题；**多文件标签页**编辑，运行当前文件                                                                                                      |
+| **File List**<br>**文件列表**        | wasm/device file system next to the editor: create files/folders, open, edit, save, delete<br>编辑器左侧显示 wasm/设备文件系统，可新建文件/文件夹、打开、修改、保存、删除                                                                                                           |
+| **REPL**             | Interactive input, expression echo, `Tab` completion and `Ctrl+D` soft reset<br>支持交互输入、表达式回显、`Tab` 补全与 `Ctrl+D` 软复位                                                                                                                         |
+| **WebSerial**        | Connect a real board over the browser serial port: run in REPL, upload/download files, browse the on-board file system<br>通过浏览器串口连接真实设备：在 REPL 执行、文件列表中上传、下载、浏览板载文件系统                                                                               |
+| **Examples**<br>**示例**         | Many ready-to-run examples in multiple categories, open with one click<br>内置多个分类的多个示例程序，点击示例打开                                                                                                                               |
+| **Quick Links**<br>**常用链接**      | Shortcuts to the official MicroPython site, docs, firmware and the Chinese community<br>内置 MicroPython 官方/文档/固件/中文社区等快捷入口                                                                                                                 |
+| **Kernel Update**<br>**内核更新**    | Check and update the kernel; PHP proxy can pull from multiple CDNs<br>检查并更新内核，支持 PHP 从多 CDN 更新                                                                                                                                   |
+| **Knowledge Base**<br>**知识库**   | A dedicated tab with an offline question bank, scoring and hints<br>独立「知识库」标签页：离线题库问答、积分与提示                                                                                                                                     |
+| **Toolbox**<br>**工具箱**          | Radix conversion (integers/floats, 2–36), CRC-4~128, 10 checksums, time (multi-format conversion, lunar calendar/solar terms, details, dual time difference), units (24 categories with sub-classes)<br>包含进制转换（整数/浮点、2–36 互转）、校验（CRC-4~128、10 种校验和）、时间（多格式互转、农历/节气、详细时间信息、双时间差）、单位（24 大类、含子类的相互换算） |
+| **Data Persistence**<br>**数据持久化** | Code, theme, layout, wasm file system, parameters and records are saved to localStorage and reloaded automatically<br>代码、主题与布局、wasm 文件系统、各种参数与记录等自动保存到 localStorage，自动重载                                                                                   |
+| **Multilingual**<br>**多语言**     | Multiple display languages<br>支持多种语言显示                                                                                                                                                                           |
+| **Dual-source Mode**<br>**双核模式** | External kernel, knowledge base and examples are preferred; built-in data is used automatically when they are missing. The built-in kernel, knowledge base and examples can be updated in-page<br>优先使用外部内核、知识库、示例库，如果未找到自动使用内置数据。用户可更新内置内核、知识库、示例库       |
+| **Easter Egg**<br>**彩蛋**       | A little surprise in the info box, waiting for you to discover<br>信息框里的小惊喜，等你来发现                                                                                                                                       |
 
 ---
 
+## File List
 ## 文件清单
 
-项目既能整体部署，也能只拷走主页面单独使用（需联网加载内核）：
+The project can be deployed as a whole or used as just the main page (the kernel is embedded, so it works offline; the other files only update content). At its simplest, a single `index.html` already covers most features.  
+项目既能整体部署，也能单独使用主页面（内核已内嵌，离线可用；其余文件只用于更新内容），极简情况下一个 `index.html` 文件已经包含了绝大部分功能。
 
-| 文件                                 | 作用                                 | 是否必需       |
-| ---------------------------------- | ---------------------------------- | ---------- |
-| `index.html`                       | 主页面（含编辑器、小游戏与答题 UI）                | ✅ 必需       |
-| `micropython.wasm`                 | MicroPython 内核 WebAssembly 二进制     | HTTP 模式必需  |
-| `KnowledgeBase.js`                 | 知识库题库数据（可单独替换更新）                   | 知识库页必需     |
-| `micropython.mjs`                  | 内核 ESM 胶水层                         | HTTP 模式必需  |
-| `micropython.bundle.js`            | 内核经典脚本打包版（含 wasm base64）           | file 模式必需  |
-| `update.php`                       | 服务端更新代理与 PHP 版本探测（`?probe=php`）    | 可选，PHP 环境用 |
-| `icon-dark.ico` / `icon-light.ico` | 明暗主题图标                             | 可选         |
-| `make_bundle.py`                   | 从 `.mjs` + `.wasm` 重新生成 bundle 的脚本 | 开发用        |
+Only the entry point and documentation stay in the root; scripts and data live in their own directories.  
+根目录只留入口与文档，脚本与数据分目录存放。
 
+| File / Directory<br>文件 / 目录                   | Purpose<br>作用                                                                                               | Required?<br>是否必需                                    |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `index.html`                       | Main page (editor / file manager / REPL / knowledge base / toolbox / easter egg, **embedded kernel**)<br>主页面（编辑器 / 文件管理 / REPL / 知识库 / 工具箱 / 彩蛋，**内嵌内核**） | ✅ Required (works as a single file)<br>✅ 必需（单文件即可用）          |
+| `update.php`                       | Server-side update proxy and PHP version probe<br>服务端更新代理与 PHP 版本探测                                                        | Optional, for PHP hosting<br>可选，PHP 环境用                    |
+| `icon-dark.ico` / `icon-light.ico` | Icons for dark/light themes<br>明暗主题图标                                                                           | Optional<br>可选                                     |
+| `js/micropython.mjs`               | Kernel ESM glue (loaded directly in HTTP mode; also the kernel source for `build.py`)<br>内核 ESM 胶水层（HTTP 模式直接加载，也是 `build.py` 的内核来源）                 | Optional (falls back to the embedded kernel)<br>可选（缺失则用内嵌内核） |
+| `js/micropython.wasm`              | MicroPython WebAssembly kernel binary (same as above)<br>MicroPython 内核 WebAssembly 二进制（同上）                                                 | Optional (falls back to the embedded kernel)<br>可选（缺失则用内嵌内核） |
+| `js/mpy_examples.js`               | Default example library<br>默认示例库                                                                               | Optional (falls back to built-in examples)<br>可选（缺失则用内置示例库）   |
+| `js/mpy_examples.en.js`            | English example library (used in English mode)<br>英文示例库（英文模式使用）                                                        | Optional<br>可选                                     |
+| `js/KnowledgeBase.js`              | Default question bank<br>默认题库数据                                                                                 | Optional (falls back to the built-in bank)<br>可选（缺失则用内置题库）   |
+| `js/KnowledgeBase.en.js`           | English question bank (used in English mode)<br>英文题库数据（英文模式使用）                                                          | Optional<br>可选                                     |
+| `data/build.py`                    | Builder: embeds the kernel, examples and built-in question bank into `index.html`<br>构建工具：把内核、示例库、内置题库写进 `index.html`                     | Development only<br>开发用                             |
+| `data/convert.py`                  | Converter: turns Markdown example/question sources into the corresponding `.js` files<br>构建工具：把用户示例库、内置题库转换为相应 `js` 文件                 | Development only<br>开发用                             |
+| `data/mpy_examples.md`             | Built in Chinese example library source<br>内置中文示例库源文件                                                                        | Build time<br>构建用                                   |
+| `data/mpy_examples_en.md`          | Built in English example library source<br>英文示例库源文件                                                                        | Build time<br>构建用                                   |
+| `data/micropython_kbcn_200.md`            | Built in Chinese question bank source<br>内置中文题库源文件                                                                          | Build time<br>构建用                                   |
+| `data/micropython_kben_200.md`         | Built in English question bank source<br>内置英文题库源文件                                                                          | Build time<br>构建用                                   |
+| `data/micropython_kbcn_1376.md`            | Chinese question bank source<br>中文题库源文件                                                                          | Build time<br>构建用                                   |
+| `data/micropython_kben_1350.md`         | English question bank source<br>英文题库源文件                                                                          | Build time<br>构建用                                   |
+
+> **Single-file distribution**: after running `build.py`, `index.html` already contains the kernel, examples and built-in question bank. Dropping just that one file on a static host (or double-clicking it) gives you the full experience; the other files only serve to update the content.  
+> **单文件分发**：运行过 `build.py` 之后，`index.html` 里已经内嵌了内核、示例库与内置题库。此时只把 `index.html` 一个文件丢到静态托管（或直接双击打开）就能完整使用，其余文件都只用于「更新内容」。
+
+> The icons are inlined into the page as data URIs, so they display correctly even without the `.ico` files.  
 > 图标已同时以 data URI 内联进主页面，因此即使不拷贝 `.ico` 文件，图标也能正常显示。
 
 ---
 
+## Usage
 ## 使用说明
 
-### 文件模式（file://）
+### File Mode
+### 文件模式
 
-直接双击 `index.html` 即可离线运行，无需服务器。
+Double-click `index.html` to run offline, no network needed.  
+直接双击 `index.html` 即可离线运行，无需联网。
 
-- 内核通过外置的 `micropython.bundle.js`（经典脚本，非 ESM）加载，规避了 Firefox / Edge / Chrome 对 `file://` 下 `import()` / `fetch()` 本地文件的 CORS 限制。
-- 内核文件与主页面需放在**同一目录**。
-- 知识库题库独立于 `KnowledgeBase.js`，与主页面同目录；替换该文件即可更新题库，无需改动 HTML。
-- 更新功能在 `file://` 下会自动降级为**浏览器下载**：逐个尝试多个 CDN，成功即触发下载，不依赖 `update.php`。
-- 浏览器禁用 `file://` 页面的 Cookie，因此主题、分区比例/方向、代码等配置改用 **localStorage** 保存，刷新后仍可恢复。
-- PHP 版本显示为「不可用」（本地无服务端）。
+- The kernel is **embedded in the HTML**; a single HTML file is enough.  
+  内核**内嵌在 HTML 里**，单个 HTML 文件即可运行。
 
+### HTTP Mode
 ### HTTP 模式
 
-把全部文件放到任意静态服务器目录，访问 `index.html` 即可。
+Put the required files in any static server directory and open `index.html`.  
+把必要文件放到任意静态服务器目录，访问 `index.html` 即可。
 
-```bash
-# Python 自带静态服务器
-python3 -m http.server 8000
-# 然后浏览器打开 http://localhost:8000/
-```
+- The kernel is first loaded through a `module Worker` and dynamic `import()` of `js/micropython.mjs` and `js/micropython.wasm`, which runs more smoothly; when these files are missing it falls back to the **embedded kernel**. External `micropython.bundle.js` is no longer supported.  
+  内核优先通过 `module Worker` + 动态 `import()` 加载 `js/micropython.mjs` 与 `js/micropython.wasm`，运行更流畅；这两个文件不存在时自动回退到**内嵌内核**。不再支持外置 `micropython.bundle.js`。
+- On a **PHP host** (with `update.php`), the server-side proxy can fetch the latest kernel files from multiple CDNs.  
+  部署在 **PHP 环境**（保留 `update.php`），可使用服务端更新代理：由 PHP 从多 CDN 抓取最新内核文件。
 
-- 内核通过 `module Worker` + 动态 `import()` 加载 `micropython.mjs` 与 `micropython.wasm`，运行更流畅。
-- 若部署在 **PHP 环境**（保留 `update.php`），可使用服务端更新代理：由 PHP 多 CDN 回退抓取内核文件，绕开浏览器跨域限制；`update.php?probe=php` 用于探测 PHP 版本。
+### REPL / Terminal
+### REPL / 终端
 
-### REPL 历史命令持久化
+The **REPL** / **terminal** is compatible with MicroPython's functions, usage habits and shortcuts, and command history is persisted automatically.  
+**REPL** / **终端** 兼容 micropython 的功能、使用习惯和快捷键，历史命令自动持久化保存。
 
-REPL 中用 `↑`/`↓` 回溯的命令会持久化保存，刷新或重新载入页面后不丢失。默认保留最近 **50** 条；可在「选项」页的**保留 REPL 历史命令数量**中设置（范围 0–500，填 `0` 表示不保留并清空现有历史），保存后立即按新数量裁剪。历史与条数均存于 localStorage（file:// 下同样有效）。
+### Kernel File System
+### 内核文件系统
 
-### 内核文件系统：挂载到根目录 /
-
-页面默认把 MicroPython 内核文件系统的**根目录 `/`** 作为工作根目录。内核启动后会自动创建 `/flash` 与 `/lib` 两个用户目录，并将二者加入 `sys.path`（Worker 与主线程两种模式均已覆盖），因此可以直接 `import` 自己放进这两个目录的模块：
+The page uses the MicroPython kernel file system root **`/`** as its working directory. At startup it creates `/flash` and `/lib` and adds both to `sys.path` (in both Worker and main-thread modes), so modules placed there can be imported directly:  
+页面默认把 MicroPython 内核文件系统的**根目录 `/`** 作为工作根目录。内核启动后会自动创建 `/flash` 与 `/lib` 两个用户目录，并将二者加入 `sys.path`（Worker 与主线程两种模式均已覆盖），因此可以直接 `import` 放进这两个目录的模块：
 
 ```python
 import os, sys
 print(os.listdir('/'))             # ['flash', 'lib', ...]
 print(sys.path)                    # ['', '.frozen', '/lib', '/flash', ...]
 open('/lib/mymod.py', 'w').write('VALUE = 42')
+
 import mymod
 print(mymod.VALUE)                 # 42
 ```
 
-文件列表默认展示根目录 `/`，可逐级进入任意子目录，也可在**根目录直接新建文件 / 文件夹**；相对路径 `open('x.py')` 落在当前工作目录 `/`。根目录下内核自带的 `tmp` / `home` / `dev` / `proc` 四个虚拟或临时目录**不予显示**（它们无法直接使用），其他层级不受影响。
+The file list shows `/` by default; you can enter any subdirectory or **create files/folders directly at the root**. The kernel's virtual or temporary directories `/tmp`, `/home`, `/dev` and `/proc` are **hidden** (they are not usable); other levels are unaffected.  
+文件列表默认展示根目录 `/`，可逐级进入任意子目录，也可在**根目录直接新建文件 / 文件夹**。内核自带的 `tmp` / `home` / `dev` / `proc` 四个虚拟或临时目录**被隐藏**（它们无法直接使用），其他层级不受影响。
 
+### wasm File System Persistence
 ### wasm 文件系统持久化
 
-整个内核文件系统会被序列化到 localStorage（键 `mp_flash_fs`）——涵盖 `/`、`/flash`、`/lib` 及其中新建的文件 / 文件夹，仅排除 `/dev`、`/proc`、`/tmp`、`/home` 等虚拟与临时目录。重载页面或点「重置内核」后自动恢复：
+The entire kernel file system is serialized to localStorage (`mp_flash_fs`) — covering `/`, `/flash`, `/lib` and everything created inside, excluding virtual/temporary directories such as `/dev`, `/proc`, `/tmp` and `/home`. It is restored after a reload or a kernel reset:  
+整个内核文件系统会被序列化到 localStorage（`mp_flash_fs`）—— 涵盖 `/`、`/flash`、`/lib` 及其中新建的文件 / 文件夹，仅排除 `/dev`、`/proc`、`/tmp`、`/home` 等虚拟与临时目录。重载页面或点「重置内核」后自动恢复：
 
 ```python
 import os
-os.mkdir('/data')                             # 在根目录建子目录
-open('/data/a.txt', 'w').write('你好')         # 文本
-open('/flash/b.bin', 'wb').write(bytes([0, 1, 255]))  # 二进制
-print(os.listdir('/data'))                    # ['a.txt']
+os.mkdir('/data')
+open('/data/a.txt', 'w').write('hello')
+open('/flash/b.bin', 'wb').write(bytes([0, 1, 255]))
+print(os.listdir('/data'))
 ```
 
-- 每次运行代码（含 REPL 单条命令）后自动回写快照；删除文件同样会同步，不会在重载后「复活」。
-- 文件内容以标准 Base64 存入，二进制安全；空目录也会保留。
-- 顶栏「检查更新 / 更新到本地 / 主题切换」三个按钮紧随「就绪」之后；主题按钮**只显示图标**，其后是布局切换与**文件列表开关**按钮；选项页仍保留主题切换按钮，两处状态同步。
-- 兼容旧版本仅含 `/flash/...` 的快照格式；若 localStorage 配额不足，终端会给出警告。
+- If localStorage quota is insufficient, the terminal prints a warning.  
+  若 localStorage 配额不足，终端会给出警告。
 
+### Multi-file Editor and File List
 ### 多文件编辑器与文件列表
 
-- 内核启动后默认挂载到根目录 `/`（`os.getcwd()` 为 `/`），相对路径 `open('x.py')` 即落在此处；`/flash`、`/lib` 自动创建并加入 `sys.path`。
-- **启动自动运行**：若 `/flash/main.py` 存在，页面加载 / 重建内核后会自动执行它（首次运行会用编辑器初始代码创建该文件）。
-- **文件列表位于工作区最左侧**，纵向跨越编辑器与 REPL 全高；右侧的竖向分隔条可拖拽调整宽度（双击复位，宽度本地保存）。
-- 列表显示当前目录内容：点击文件夹进入、左上角 `←` 返回上级；头部 `＋` 在当前目录**新建文件**（立即落盘），旁边的文件夹图标**新建文件夹**。
-- **鼠标右键点击文件**弹出菜单：**新建文件夹**（在当前目录）、改名（同步已打开的标签）、删除、属性（大小 / 修改时间）、下载文件；**文件夹同样可改名 / 删除**（递归删除其中全部内容，自动关闭相关标签），但不能下载。文件列表项右侧的 `×` 可直接删除文件 / 文件夹。
-- 编辑器支持多文件标签页，标签上的 `●` 表示未保存；文件名后紧跟**保存按钮**，在改动后可点、未修改时置灰，等价于 `Ctrl/⌘ + S`；新增运行按钮（▶），点击即运行当前文件，和按下 `Ctrl/⌘ + Enter` 效果等同。
-- 点击示例菜单会统一在 **`/flash/demo.py`** 中打开示例代码（复用同一文档，不会反复新建文件造成标签堆积），也不覆盖其它正在编辑的文件。
-- 顶栏文件按钮可显示 / 隐藏左侧文件列表，状态本地保存。
-- 文件列表分隔条与「编辑器 / REPL」分隔条**宽度统一**，风格一致，均可拖拽调整、双击复位。
-- REPL 输入框提示包含 `↑/↓ 历史 · Ctrl-D 复位`；按 `Ctrl/⌘ + D` 执行**软复位**（重置内核、清空 Python 全局状态，类似 MicroPython REPL 的 Ctrl+D）；启动后仍会重新自动运行 `/flash/main.py`。
-- 终端输出与代码区标记为**不可被浏览器翻译**，避免翻译插件把程序输出改成全角标点、出现"输出两次"的假象。
-- 工具箱标签切换在 `<head>` 提前注册，**内核加载期间**也能立即切换到其它标签页。
-- **代码助手**：编辑器内按 `Alt + /` 或 `Ctrl/⌘ + Space` 唤出模板浮层，继续输入关键字过滤（键名/中文名均可），`↑↓` 选择、`Tab` / `回车` 插入；内置 34 个模板。
-
-### 计算工具
-
-「计算」标签页内置「进制转换」「校验」「时间」三个子工具，均即时计算、无需联网：
-
-- **进制转换**：在**输入数据**中输入待转换数据，支持 `0x`/`0b`/`0o` 前缀、下划线与任意大整数（BigInt）。**输入整数按整数转换，输入含小数点的浮点数按浮点转换**（分数部分用精确分数运算，循环小数最多展开 40 位，如 `0.1`(10)→`0.0001100110011…`(2)）。在**下拉框**选择 **2–36 全部进制**，一键交换来源/目标进制，输入时自动转换。
-- **CRC 校验**：支持位宽 **4–128** 的CRC校验，可从 22 种常用模式（CRC-4/ITU、CRC-8/MAXIM、CRC-16/ARC、CRC-16/MODBUS、CRC-32、CRC-32C、CRC-64/ECMA-182 等）一键填充参数，也可自定义多项式（HEX）、初始值、结果异或值，并切换输入/输出翻转。数据支持 **HEX 模式**（每两字符一字节）与 **字符串模式**（UTF-8 编码），结果同时给出十六进制与十进制。
-- **校验和**：对同一份待校验数据计算 10 种常用校验和——8/16 位累加和、异或（XOR）、纵向冗余校验（LRC）、NMEA-0183、Adler-32、Fletcher-8/16/32、BSD 校验和。
-- **文件校验**：支持一次选择 / 拖入**多个文件**，本地计算 **CRC32 / MD5 / SHA-1 / SHA-256 / SHA-512**，以表格展示文件名、大小与各摘要值；文件不上传，全部在浏览器内完成。
-- **时间**：两个独立时间框，标签前各有一个 **📅 按钮**，点击弹出**日历时间选择器**，确定后以 `YYYY-MM-DD HH:MM:SS` 填入对应输入框。支持多种输入格式——Unix 时间戳（秒 / 毫秒）、ISO 8601（含 `Z` / `±HH:MM` 时区）、常规日期时间 `YYYY-MM-DD` / `YYYY/MM/DD`、纯时间 `HH:MM`、中文日期 `2024年1月15日`、RFC 2822 / 英文日期，以及 `now` / `今天` / `明天` / `昨天` 等相对时间。主输入框下方有**多格式互转区**，以及**详细时间信息**。
-
-### 点击结果自动复制
-
-「计算」工具中点击进制转换结果、CRC 结果、校验和、文件摘要或时间详情会复制到剪贴板。选项页的**「点击结果自动复制」**复选框可关闭此行为，**默认开启**，设置即时生效并持久保存。
-
-### 数据导入 / 导出
-
-选项页底部的「导出数据」与「导入数据」用于整体备份 / 恢复：
-- **导出**：把所有 `mp_` / `mp-` 前缀的 localStorage 与 Cookie 参数（主题、标签样式、布局方向、文件列宽、REPL 历史及保留条数、打开的文档、各游戏进度、知识库总分等）连同整个文件系统快照打包为 JSON 文件下载，文件名为 `mpy_toolbox_` + 日期 + `_` + 时间 + `.json`（如 `mpy_toolbox_20260101_123045.json`）。导出结果的提示卡片为全局组件，在任意标签页均可看到，并在 3 秒后自动消失。
-- **导入**：校验备份格式后覆盖当前全部参数与文件系统文件，二次确认并自动重新加载页面，使文件系统重新挂载生效。
-
-### 右键菜单
-
-整个页面已屏蔽浏览器原生右键菜单，按所在组件显示对应菜单：
-- **文件列表**：新建文件夹、改名、删除、属性、下载文件（见上文）。
-- **编辑框 / REPL**：撤销、重做、剪切、复制、粘贴、全选。
-- **终端输出**：复制选中、复制全部输出、清空输出、聚焦输入。
-- **文件标签**：打开、保存、关闭、关闭其他。
-- **其他页面 / 组件**：复制选中文字、切换主题、显示 / 隐藏文件列表、切换布局、重新加载页面。
+- **Auto-run on startup**: if `/flash/main.py` exists and is non-empty, it runs automatically after the page loads or the kernel is rebuilt.  
+  **启动自动运行**：若 `/flash/main.py` 存在且非空，页面加载 / 重建内核后会自动执行它。
+- **File list**: shows the current directory; click a folder to enter and `←` at the top-left to go back.  
+  **文件列表**：显示当前目录内容，点击文件夹进入、左上角 `←` 返回上级。
+- **Context menu**: create file/folder, rename, delete, properties (size / modification time), download. The `×` next to a file list item deletes the file / folder directly.  
+  **鼠标右键**菜单：新建文件/文件夹、改名、删除、属性（大小 / 修改时间）、下载。文件列表项右侧的 `×` 可直接删除文件 / 文件夹。
+- The editor supports multiple file tabs; `●` on a tab means unsaved. A **save button** follows the file name — clickable after a change, greyed out when unchanged, equivalent to `Ctrl/⌘ + S`.  
+  编辑器支持多文件标签页，标签上的 `●` 表示未保存；文件名后紧跟**保存按钮**，在改动后可点、未修改时置灰，等价于 `Ctrl/⌘ + S`。
+- Clicking an example opens its code in **`/flash/demo.py`** (one shared document, no pile-up of new tabs).  
+  点击示例菜单会统一在 **`/flash/demo.py`** 中打开示例代码（复用同一文档，不会反复新建文件造成标签堆积）。
+- **Code assistant**: press `Alt + /` or `Ctrl/⌘ + Space` in the editor to open the template overlay, keep typing to filter by key or Chinese name, use `↑↓` to select and `Tab` / `Enter` to insert.  
+  **代码助手**：编辑器内按 `Alt + /` 或 `Ctrl/⌘ + Space` 唤出模板浮层，继续输入关键字过滤（键名/中文名均可），`↑↓` 选择、`Tab` / `回车` 插入。
 
 ---
 
-## 示例程序
+## Example Library
+## 示例库
 
+The example library uses a two-level "category → example" menu; its data is separate from the page and can be replaced as a whole.  
+示例库使用「分类 → 示例」两级菜单，数据与页面分离，可整体替换。
+
+- **Built-in examples (bilingual)**: 15 categories and 104 ready-to-run examples are embedded. Chinese lives in `BUILTIN_SAMPLE_GROUPS`, English in `BUILTIN_SAMPLE_GROUPS_EN` — they switch with the UI language, so the right examples are available even without external files.  
+  **内置示例库（中英双语）**：已内置 15 个分类、104 个可直接运行的示例。中文写在 `index.html` 的 `BUILTIN_SAMPLE_GROUPS`，英文写在 `BUILTIN_SAMPLE_GROUPS_EN`——随界面语言自动切换，**缺少外部文件时也能按语言给出对应示例**，无需再手动换文件。
+- **External example library (recommended)**: put `mpy_examples.js` in `js/`; it is loaded first and **completely overrides** the built-in library.  
+  **外部示例库（推荐）**：把 `mpy_examples.js` 放到 `js/` 目录，页面启动时会优先载入它并**整体覆盖**内置示例。
+- **Priority**: external `js/mpy_examples.js` > built-in library (the language-specific built-in library). Without an external file, Chinese UI uses the Chinese library and English UI the English one; switching languages swaps libraries instantly and keeps the current category.  
+  **优先级**：外部 `js/mpy_examples.js` > 内置库（按界面语言取对应语言的内置库）。没有外部文件时，界面语言为中文用中文内置库、为英文用英文内置库，切换语言即时换库并保留当前分类。
+
+### Built-in Examples
+### 内置示例程序
+
+Pick a category in the toolbar's "Example Category" drop-down, then an example in the "Example" drop-down to open it in a **new file**. There are **15 categories and 100+ examples**:  
 点击工具栏「示例类别」下拉框选择分类，再从「示例」下拉框选择具体程序，即可在**新建文件**中打开示例。共 **15 类、100+ 示例**：
 
-- **语法基础** — 变量、循环、函数、类、异常
-- **数学与时间** — math 进阶、圆周率、分形、time/cmath、ticks 计时
-- **异步与并发** — asyncio、gather、select、协程、事件同步
-- **数据与序列化** — json、struct、re、hashlib、bisect、heapq
-- **内存与底层** — uctypes、memoryview、gc、字节序转换
-- **文件与系统** — io 流、vfs、os 文件与目录操作
-- **列表 / 元组** — 增删改查、排序、切片拷贝陷阱
-- **framebuf** — 帧缓冲绘图原语、文本、滚动与 blit
-- **array / sys / platform / binascii / collections / uctypes** — 标准模块上手
-- **算法** — 排序、查找、递归等经典算法
+- **Basics** — variables, loops, functions, classes, exceptions  
+  **语法基础** — 变量、循环、函数、类、异常
+- **Math and Time** — advanced math, pi, fractals, time/cmath, ticks timing  
+  **数学与时间** — math 进阶、圆周率、分形、time/cmath、ticks 计时
+- **Async and Concurrency** — asyncio, gather, select, coroutines, event synchronisation  
+  **异步与并发** — asyncio、gather、select、协程、事件同步
+- **Data and Serialization** — json, struct, re, hashlib, bisect, heapq  
+  **数据与序列化** — json、struct、re、hashlib、bisect、heapq
+- **Memory and Low-level** — uctypes, memoryview, gc, byte-order conversion  
+  **内存与底层** — uctypes、memoryview、gc、字节序转换
+- **Files and System** — io streams, vfs, os file and directory operations  
+  **文件与系统** — io 流、vfs、os 文件与目录操作
+- **List / Tuple** — CRUD, sorting, slice-copy pitfalls  
+  **列表 / 元组** — 增删改查、排序、切片拷贝陷阱
+- **framebuf** — framebuffer primitives, text, scrolling and blit  
+  **framebuf** — 帧缓冲绘图原语、文本、滚动与 blit
+- **array / sys / platform / binascii / collections / uctypes** — standard-module introduction  
+  **array / sys / platform / binascii / collections / uctypes** — 标准模块上手
+- **Algorithms** — classic sorting, searching and recursion  
+  **算法** — 排序、查找、递归等经典算法
 
+All examples are runnable MicroPython code — click **Run** to see the output.  
 示例全部为可运行的 MicroPython 代码，直接点「运行」即可看到输出。
 
 ---
 
+## Knowledge Base
+## 知识库
+
+The **Knowledge Base** tab is an offline quiz module; its question bank is separate from the page and can be replaced as a whole.  
+「知识库」标签页是一个离线题库问答模块，题库与页面分离，同样可整体替换。
+
+- Questions are compact arrays: `[category index, question, correct answer, [distractors…]]`; three distractors are taken with the answer and shuffled into A/B/C/D options.  
+  题目为紧凑数组：`[分类索引, 题干, 正确答案, [干扰项…]]`；每题取 3 个干扰项，与答案一起打乱成 ABCD 四个选项。
+- **Built-in bank**: `index.html` embeds 200 questions per language. It is used when `js/KnowledgeBase.js` is missing, fails to load or is empty; the header badge then shows "Built-in Bank" and the "data source" link and category filter are hidden.  
+  **内置题库**：`index.html` 默认内嵌中英各 200 题。当 `js/KnowledgeBase.js` 缺失、载入失败或数据为空时自动启用，此时头部徽章显示「内置题库」，并隐藏「数据来自」链接与分类筛选。
+- **Scoring**: +1 for a correct answer; the 💡 hint costs 5 points and removes one wrong option; the total score is persisted separately, and "Restart" clears only the current round's score and question count.  
+  **计分**：答对 +1；「💡 提示」消耗 5 分并排除一个错误选项；累计总分单独持久化，「重新开始」只清本轮得分与答题数。
+- **Interaction**: the next question follows automatically (1 s correct / 4 s wrong), with a "Next now" button to skip; the "Answered questions" card stays on the left (above in portrait mode), and details are appended with auto-scroll.  
+  **交互**：答完自动进入下一题（对 1 秒 / 错 4 秒），可点「立即下一题」跳过；「已完成题目」卡片常驻左侧（竖屏在上方），作答明细逐条追加并自动滚到最新。
+- **Language**: switching the UI language reloads the bank in that language (the built-in bank is bilingual); the current round is reset to avoid mixing languages.  
+  **语言**：切换界面语言时题库会按语言重新载入（内置题库为中英双语），本轮进度重置以避免中英混排。
+
+---
+
+## Toolbox
+## 工具箱
+
+The **Toolbox** tab contains four tools — **Radix**, **Checksum**, **Time** and **Units** — all computed instantly and offline.  
+「工具箱」标签页内置「进制」「校验」「时间」「单位」四个工具，即时计算、无需联网：
+
+- **Radix**: enter a value in **Input data**; `0x` / `0b` / `0o` prefixes, underscores and arbitrary-size integers (BigInt) are supported. **Integers are converted as integers; values containing a decimal point are converted as floats** (the fractional part uses exact rational arithmetic, repeating decimals expand up to 40 digits, e.g. `0.1`(10) → `0.0001100110011…`(2)). Pick a base from **2–36** in the drop-down.  
+  **进制转换**：在**输入数据**中输入待转换数据，支持 `0x`/`0b`/`0o` 前缀、下划线与任意大整数（BigInt）。**输入整数按整数转换，输入含小数点的浮点数按浮点转换**（分数部分用精确分数运算，循环小数最多展开 40 位，如 `0.1`(10)→`0.0001100110011…`(2)）。在**下拉框**选择 **2–36** 进制。
+- **CRC**: supports widths **4–128**; 22 common presets (CRC-4/ITU, CRC-8/MAXIM, CRC-16/ARC, CRC-16/MODBUS, CRC-32, CRC-32C, CRC-64/ECMA-182, etc.) can fill the parameters, or you can set a custom polynomial (HEX), initial value and result XOR and toggle input/output reflection. Data can be **HEX mode** (two characters per byte) or **String mode** (UTF-8); results are shown in hex and decimal.  
+  **校验**：支持位宽 **4–128** 的 CRC 校验，可从 22 种常用模式（CRC-4/ITU、CRC-8/MAXIM、CRC-16/ARC、CRC-16/MODBUS、CRC-32、CRC-32C、CRC-64/ECMA-182 等）一键填充参数，也可自定义多项式（HEX）、初始值、结果异或值，并切换输入/输出翻转。数据支持 **HEX 模式**（每两字符一字节）与 **字符串模式**（UTF-8 编码），结果同时输出十六进制与十进制。
+  - **Checksums**: ten common checksums over the same data — 8/16-bit sum, XOR, LRC, NMEA-0183, Adler-32, Fletcher-8/16/32, BSD checksum.  
+    **校验和**：对同一份待校验数据计算 10 种常用校验和——8/16 位累加和、异或（XOR）、纵向冗余校验（LRC）、NMEA-0183、Adler-32、Fletcher-8/16/32、BSD 校验和。
+  - **File checksum**: select / drop **multiple files** at once and compute **CRC32 / MD5 / SHA-1 / SHA-256 / SHA-512** locally, shown in a table with name, size and digests; files are never uploaded — everything runs in the browser.  
+    **文件校验**：支持一次选择 / 拖入**多个文件**，本地计算 **CRC32 / MD5 / SHA-1 / SHA-256 / SHA-512**，以表格展示文件名、大小与各摘要值；文件不上传，全部在浏览器内完成。
+- **Time**: two independent time boxes; click the 📅 label before a box to open a calendar picker. Inputs accept Unix timestamps (seconds / milliseconds), ISO 8601 (with `Z` / `±HH:MM`), regular `YYYY-MM-DD` / `YYYY/MM/DD`, plain `HH:MM`, Chinese dates such as `2024年1月15日`, RFC 2822 / English dates, and relative values such as `now` / `today` / `tomorrow` / `yesterday`. Below the main input are a **multi-format conversion area** and **detailed time information**; entering two times computes the difference.  
+  **时间**：两个独立时间框，点击标签前 📅 弹出日历时间选择器。输入框支持多种输入格式——Unix 时间戳（秒 / 毫秒）、ISO 8601（含 `Z` / `±HH:MM` 时区）、常规日期时间 `YYYY-MM-DD` / `YYYY/MM/DD`、纯时间 `HH:MM`、中文日期 `2024年1月15日`、RFC 2822 / 英文日期，以及 `now` / `今天` / `明天` / `昨天` 等相对时间。主输入框下方有**多格式互转区**，以及**详细时间信息**。输入两个时间自动计算时间差。
+- **Units**: convert between many kinds of data; pick a category and choose suitable input/output units.  
+  **单位**：多种类型的数据互转，可从类别中选择类型，在输入输出中选择合适的单位。
+
+### Auto-copy Results on Click
+### 点击结果自动复制
+
+In the **Toolbox**, clicking a radix result, CRC result, checksum, file digest or time detail copies it to the clipboard. The **Auto-copy results on click** checkbox in the Options tab turns this off; it is **enabled by default**.  
+「工具箱」中点击进制转换结果、CRC 结果、校验和、文件摘要或时间详情会复制到剪贴板。选项页中 **「点击结果自动复制」** 选框可关闭此行为，**默认开启**。
+
+---
+
+## Data Import / Export
+## 数据导入 / 导出
+
+**Export data** and **Import data** at the bottom of the Options tab back up / restore everything:  
+选项页底部的「导出数据」与「导入数据」用于整体备份 / 恢复：
+
+- **Export**: packages all `mp_` / `mp-` prefixed localStorage and Cookie parameters (theme, tab style, layout orientation, file pane width, REPL history and retention, open documents, game progress, knowledge-base total score, etc.) together with the whole file-system snapshot into a downloadable JSON file named `mpy_toolbox_` + date + `_` + time + `.json` (e.g. `mpy_toolbox_20260101_123045.json`).  
+  **导出**：把所有 `mp_` / `mp-` 前缀的 localStorage 与 Cookie 参数（主题、标签样式、布局方向、文件列宽、REPL 历史及保留条数、打开的文档、各游戏进度、知识库总分等）连同整个文件系统快照打包为 JSON 文件下载，文件名为 `mpy_toolbox_` + 日期 + `_` + 时间 + `.json`（如 `mpy_toolbox_20260101_123045.json`）。
+- **Import**: validates the backup, overwrites all current parameters and files, then reloads the page so the file system is remounted.  
+  **导入**：校验备份格式后覆盖当前全部参数与文件系统文件，自动重新加载页面，使文件系统重新挂载生效。
+
+---
+
+## Context Menu
+## 右键菜单
+
+The browser's native context menu is suppressed page-wide; the menu depends on the component under the pointer:  
+整个页面已屏蔽浏览器原生右键菜单，按所在组件显示对应菜单：
+
+- **File list**: new folder, rename, delete, properties, download (see above).  
+  **文件列表**：新建文件夹、改名、删除、属性、下载文件（见上文）。
+- **Editor**: undo, redo, cut, copy, paste, select all.  
+  **编辑框**：撤销、重做、剪切、复制、粘贴、全选。
+- **Terminal output / REPL**: copy selection, copy all output, clear output, focus input.  
+  **终端输出 / REPL**：复制选中、复制全部输出、清空输出、聚焦输入。
+- **File tabs**: open, save, close, close others.  
+  **文件标签**：打开、保存、关闭、关闭其他。
+- **Other pages / components**: copy selection, switch theme, show/hide file list, change layout, reload the page.  
+  **其他页面 / 组件**：复制选中文字、切换主题、显示 / 隐藏文件列表、切换布局、重新加载页面。
+
+---
+
+## Keyboard Shortcuts
 ## 快捷键
 
-| 快捷键                  | 功能                                                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `Ctrl / ⌘ + Enter`   | 运行当前编辑文件                                                                                                                 |
-| `Ctrl / ⌘ + S`       | 保存当前编辑文件到文件系统（未命名文件保存到当前目录）                                                                                        |
-| `Ctrl / ⌘ + D`（REPL） | 软复位内核（清空 Python 全局状态）                                                                                                    |
-| `Tab`                | 补全 / 缩进                                                                                                                  |
-| `Ctrl / ⌘ + J` / `T` | 切换明暗主题                                                                                                                   |
-| `L`                  | 切换上下 / 左右分区                                                                                                              |
-| 双击分割条                | 重置分区比例                                                                                                                   |
-| `Esc`                | 关闭信息框                                                                                                                    |
-| 顶部单选框（大屏）            | 位于模式下拉框右侧；贪吃蛇子模式：合作模式 / 人机对战 / 群雄争霸（内部模式 1~3 已合并为下拉框的「1. 贪吃蛇」）                                                           |
-| `1`~`9`（大屏）          | 快速切换序号 1-9 的游戏（1=贪吃蛇，2=俄罗斯方块，3=扫雷，4=坦克大战，5=炸弹人，6=太空侵略者，7=打砖块，8=2048，9=推箱子）；序号 10~21 仅从下拉框选择，数字键不切换它们；方向键不用于切换游戏，仅在各游戏内使用 |
-| `R`（小游戏内）            | 重开当前小游戏（模式 7~18、20、21），也可点击信息条「R 重开」文字                                                                                         |
+| Shortcut | Function |
+|----------|----------|
+| **快捷键** | **功能** |
+| `Ctrl / ⌘ + Enter` | Run the current editor file<br>运行当前编辑文件 |
+| `Ctrl / ⌘ + S` | Save the current file to the file system (unnamed files go to the current directory)<br>保存当前编辑文件到文件系统（未命名文件保存到当前目录 |
+| `Ctrl / ⌘ + D` (REPL) | Soft-reset the kernel<br>软复位内核 |
+| `Ctrl / ⌘ + /` | Toggle line comment<br>切换行注释 |
+| `Ctrl / ⌘ + Z` | Undo<br>撤销 |
+| `Ctrl / ⌘ + Shift + Z` / `Ctrl / ⌘ + Y` | Redo<br>重做 |
+| `Ctrl / ⌘ + F` / `H` | Find / Find and replace<br>查找 / 查找并替换 |
+| `Ctrl / ⌘ + G` | Jump to a line<br>跳转到指定行 |
+| `Ctrl / ⌘ + L` | Select the current line<br>选中当前行 |
+| `Ctrl / ⌘ + C` / `X` | Copy / cut the whole line when nothing is selected<br>未选中内容时复制 / 剪切整行 |
+| `Ctrl / ⌘ + Shift + K` | Delete the current line<br>删除当前行 |
+| `Alt + ↑ / ↓` | Move the current line up / down<br>上移 / 下移当前行 |
+| `Shift + Alt + ↑ / ↓` | Duplicate the current line above / below<br>复制当前行到上方 / 下方 |
+| `Home` | Jump to the first non-space character, then to column 0 on the next press<br>先跳到行首缩进处，再按一次跳到第 0 列 |
+| `(` `[` `{` `"` `'` | Auto-close brackets / quotes; wrap the selection when there is one<br>自动补全配对的括号 / 引号，选中内容时直接包裹 |
+| `Ctrl / ⌘ + = / -` | Zoom editor font (`0` resets; saved locally)<br>放大 / 缩小编辑器字号（`0` 复位，设置本地保存 |
+| `Tab` | Complete / indent<br>补全 / 缩进 |
+| `Ctrl / ⌘ + J` / `T` | Toggle light/dark theme<br>切换明暗主题 |
+| `L` | Toggle vertical / horizontal split<br>切换上下 / 左右分区 |
+| Double-click the splitter<br>双击分割条 | Reset the pane ratio<br>重置分区比例 |
+| `Esc` | Close the info box<br>关闭信息框 |
 
 ---
 
-## 升级方式
+## Updating
+## 更新方式
 
-应用提供两条升级通道：
+Several update paths are available:  
+系统提供几种更新方式：
 
+**1. Check and update the kernel (recommended)**  
 **1. 检查并更新内核（推荐）**
 
-- 点击工具栏「更新」按钮，程序会从 npm registry（含镜像）检测 MicroPython 内核最新版本。
-- 确认后逐文件下载 `wasm` 与 `mjs`，HTTP 模式由 `update.php` 代理、file 模式由浏览器直接下载。
-- 支持 4 个 CDN 自动回退：`jsdelivr`、`fastly`、`unpkg`、`jsdmirror`；若自动下载被拦截，还提供手动下载链接。
+- Click the **Update** button in the toolbar; the page queries the npm registry (including mirrors) for the latest MicroPython kernel version.  
+  点击工具栏「更新」按钮，程序会从 npm registry（含镜像）检测 MicroPython 内核最新版本。
+- After confirmation, `wasm` and `mjs` are downloaded one by one — through `update.php` on HTTP, or directly by the browser in file mode.  
+  确认后逐文件下载 `wasm` 与 `mjs`，HTTP 模式由 `update.php` 代理、file 模式由浏览器直接下载。
+- Four CDNs are tried automatically: `jsdelivr`, `fastly`, `unpkg`, `jsdmirror`; manual download links are offered if automatic download is blocked.  
+  支持 4 个 CDN 自动回退：`jsdelivr`、`fastly`、`unpkg`、`jsdmirror`；若自动下载被拦截，还提供手动下载链接。
 
+**2. Upgrade the program itself**  
 **2. 升级程序本体**
 
-- 程序版本号集中在配置区的 `const APP_VERSION`（单一修改点），显示于「关于」框正文。
-- 请到 [GitHub](https://github.com/shaoziyang/MicroPythonPlayground) 或 [Gitee](https://gitee.com/shaoziyang/MicroPythonPlayground) 下载最新版主页面，替换旧文件即可。
+- The program version is centralised in `const APP_VERSION` in the config section (a single edit point) and shown in the info box.  
+  程序版本号集中在配置区的 `const APP_VERSION`（单一修改点），显示于「关于」框正文。
+- Download the latest main page from [GitHub](https://github.com/shaoziyang/MicroPythonPlayground) or [Gitee](https://gitee.com/shaoziyang/MicroPythonPlayground) and replace the old file.  
+  请到 [GitHub](https://github.com/shaoziyang/MicroPythonPlayground) 或 [Gitee](https://gitee.com/shaoziyang/MicroPythonPlayground) 下载最新版主页面，替换旧文件即可。  
 
-> 配置区位于文件末尾，集中了 `APP_VERSION`、`SAMPLE_GROUPS`（示例菜单）、`USEFUL_LINKS`（常用链接），修改后刷新页面即生效，无需改动其它代码。
+**3. Update the embedded kernel / examples / question bank (`build.py`)**  
+**3. 更新内嵌内核 / 示例库 / 题库（build.py）**
+
+The example and question-bank sources are Markdown files; convert them to `.js` with `data/convert.py`:  
+题库与示例库的素材是 Markdown 格式文件，用 `data/convert.py` 把它转成 `.js` 格式：
+
+```bash
+cd data
+python3 convert.py -e mpy_examples.md                        # -> mpy_examples.js
+python3 convert.py -e mpy_examples_en.md -l en               # -> mpy_examples.en.js
+python3 convert.py -k micropython_kb_200.md                  # -> KnowledgeBase.js
+python3 convert.py -k micropython_kben_200.md -l en          # -> KnowledgeBase.en.js
+```
+
+- `-k` produces a knowledge base → `KnowledgeBase[.<lang>].js`; `-e` produces an example library → `mpy_examples[.<lang>].js`.  
+  `-k` 知识库 → `KnowledgeBase[.<lang>].js`；`-e` 示例库 → `mpy_examples[.<lang>].js`。
+- The `-l` language code is inserted before `.js` (`en` / `zh_cn`); only letters, digits, `_` and `-` are allowed.  
+  `-l` 的语言代码插在 `.js` 之前（`en` / `zh_cn`），只允许字母、数字、`_`、`-`。
+- Output goes to the **current directory**, never overwriting files in `data/` or `js/`; an existing same-name file is marked `[overwrote existing file]` in the summary.  
+  输出到**当前目录**，不会覆盖 `data/` 或 `js/` 里的文件，同名文件已存在时摘要会标 `[overwrote existing file]`。
+- Bad arguments (missing file, both `-k` and `-e`, invalid language code) print the full help.  
+  参数有误（缺文件、同时使用 `-k` 与 `-e`、语言代码非法）会打印完整帮助。
+
+**Markdown structure**  
+**Markdown 结构**
+
+Example library  
+示例库
+
+```markdown
+# Lib Name
+- version||1.0
+- count||104
+- date||2026-12-10 16:50:57
+
+## category
+- example name||example code
+- example name||example code
+```
+
+Question bank  
+知识库
+
+```markdown
+# Lib Name
+- name||micropython
+- url||https://docs.micropython.org/en/latest/
+- version||2.0
+- count||200
+- date||2026-12-10 16:35:49
+
+## category
+- Question||answer||Interference Item 1||Interference Item 2||Interference Item 3||...
+- Question||answer||Interference Item 1||Interference Item 2||Interference Item 3||...
+```
+
+Escaping: `\n`, `\r`, `\t`, `\\` in example code become real characters; Markdown escapes such as `\_` and `\[` in question text lose the backslash.  
+转义约定：示例库代码里的 `\n` `\r` `\t` `\\` 还原成真实字符；题库文本里 `\_` `\[` 这类 Markdown 转义会去掉反斜杠。
+
+`data/build.py` writes the kernel and data into `../index.html`, reading only from its own directory (`data/`):  
+`data/build.py` 把内核与数据写进 `../index.html`，只读**脚本所在目录**（`data/`）里的文件：
+
+| Purpose | Files read |
+|---------|------------|
+| 用途 | 读取的文件 |
+| Kernel | `../js/micropython.mjs` + `../js/micropython.wasm` |
+| 内核 | `../js/micropython.mjs` + `../js/micropython.wasm` |
+| Examples | `data/mpy_examples.js`, `data/mpy_examples.en.js` |
+| 示例库 | `data/mpy_examples.js`、`data/mpy_examples.en.js` |
+| Question bank | `data/KnowledgeBase.js`, `data/KnowledgeBase.en.js` |
+| 题库 | `data/KnowledgeBase.js`、`data/KnowledgeBase.en.js` |
+
+```bash
+python3 data/build.py          # or: cd data && python3 build.py
+```
+
+At startup it lists what is currently embedded in `index.html`:  
+启动时先列出 `index.html` 中内置模块信息：
+
+```
+MicroPython ToolBox builder
+  Copy the wasm kernel, the example library and the knowledge base into index.html,
+  so the page runs as a single file.
+
+  In index.html now:
+    wasm      v1.29.0    693.2 KB  sha256 91e049bd built 2026-12-10 20:25
+    examples  zh  15 categories / 104 examples   v1.0
+              en  15 categories / 104 examples   v1.0
+    knowledge zh  200 questions   v2.0   micropython 内置题库
+              en  200 questions   v2.0   micropython
+
+  0  Update all
+  1  Update wasm              (js/micropython.mjs + js/micropython.wasm)
+  2  Update examples          (data/mpy_examples.js, data/mpy_examples.en.js)
+  3  Update knowledge base    (data/KnowledgeBase.js, data/KnowledgeBase.en.js)
+Choice [0-3, q=quit]:
+```
+
+Enter a number to update, then return to the menu; `q` quits. You can also run `python3 data/build.py 0|1|2|3` directly (no menu).  
+选数字即更新，完成回到菜单，`q` 退出；也可直接 `python3 data/build.py 0|1|2|3`（不显示菜单，直接执行）。
+
+`data/build.py` and `data/convert.py` only use the Python standard library — no node / npm — with a built-in JS object-literal parser for the question bank files.  
+`data/build.py` 和 `data/convert.py` 只依赖 Python 标准库，不需要 node / npm；内置一个 JS 对象字面量解析器读取题库文件。
+
+> The config section sits at the end of the file and centralises `APP_VERSION`, the built-in example library, the built-in question bank, `USEFUL_LINKS` and first-run initialisation; edits take effect after a refresh.  
+> 配置区位于文件末尾，集中了 `APP_VERSION`、内置示例库数据、内置知识库、`USEFUL_LINKS`（常用链接）与首次初始化，修改后刷新页面即生效，无需改动其它代码。
 
 ---
 
-## 贪吃蛇彩蛋
+## Snake and Easter Eggs
+## 贪吃蛇和彩蛋
 
-信息框里藏着一个**贪吃蛇彩蛋**，内置多个经典小游戏，等你去发现 😉。
+The info box shows a **Snake** logo that can be controlled with the keyboard. There is also an egg 🥚 and several built-in surprises — 😉 go find them 🔍️.  
+信息框显示一个 **贪吃蛇** Logo，它可以用键盘控制。此外还有一个彩蛋🥚，内置多个......，😉 等你去发现 🔍️。
 
-### 小游戏说明
-
-游戏名称与快捷键，大部分游戏支持完全鼠标操作。
-
-| 序号                                                                                                          | 游戏          | 快捷键                                                   |
-| ----------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------- |
-| 1                                                                                                           | 贪吃蛇         | 方向键移动；`A` 交还电脑托管；顶部单选框切换子模式（合作 / 人机对战 / 群雄争霸） |
-| 2                                                                                                           | 俄罗斯方块       | `←→` 移动、`↑` 旋转、`↓` 软降、`空格` 硬降；`A` 交还电脑托管      |
-| 3                                                                                                           | 扫雷          | 左键翻开、右键插旗；`R` 重开                                      |
-| 4                                                                                                           | 坦克大战        | 方向键移动、`空格` 开火；鼠标单击=坦克外朝指针走一格/坦克内开火一次，长按=坦克外连续移动/坦克内连射停移(移出坦克转移动)；`R` 重开本关     |
-| 5                                                                                                           | 炸弹人         | 方向键移动、`空格` 放炸弹、`F` 或点击炸弹引爆遥控炸弹；`R` 重开本局            |
-| 6 | **空当接龙** | 经典 FreeCell |
-| 7 | **钻石迷阵** | Bejeweled 风格三消：点击/拖动交换相邻宝石凑三连；四连生成火焰宝石（炸 3×3）、五连直线生成闪电宝石（清整行/列）、L/T 形生成超新星（消同色），连锁计分；下落填充后自动级联检测消除；**无可移动宝石即游戏结束**|
-| 8                                                                                                           | 2048        | 方向键滑动；`空格` 通关后继续挑战                            |
-| 9                                                                                                           | 太空侵略者       | `←→` / 鼠标移动、`空格` / 点击射击（按住鼠标自动连发）；`R` 重开              |
-| 10                                                                                                          | 打砖块         | 鼠标左右移动挡板、点击发球；`R` 重开                                  |
-| 11                                                                                                          | 推箱子         | 方向键移动；`R` 随机换关                                |
-| 12                                                                                                          | 数独          | 点击格子、数字键 1-9 填入、`0`/`Delete`/`Backspace` 清除；`R` 换一局   |
-| 13                                                                                                          | 独立钻石        | 点击选中、隔格跳吃；`R` 重开                                      |
-| 14                                                                                                          | 五子棋         | 点击落子；下拉框选执黑（先手）/ 执白（后手），AI 执相反色；`R` 重开                                           |
-| 15                                                                                                          | 黑白棋         | 点击落子翻转；下拉框选执黑（先手）/ 执白（后手），AI 执相反色；`R` 重开                                         |
-| 16                                                                                                          | Flappy Bird | `空格` / `↑` / 点击拍翅；`R` 重开                              |
-| 17                                                                                                          | 迷宫          | 方向键 / 点击相邻格移动；`R` 重开                           |
-| 18                                                                                                          | 生命游戏        | 鼠标 / 触摸左键画活、右键擦除；`P` 暂停、`空格` 单步、`R` 随机、`C` 清空         |
-| 19                                                                                                          | 数字华容道      | 点击方块 / 方向键移动；下拉框选 3×3~6×6 共 8 种长宽与 8 种数字方块主题；`R` 重新打乱          |
-| 20                                                                                                          | 经典华容道      | 点击棋子 / 方向键移动；下拉框选横刀立马等 7 个经典布局与 5 种棋子主题；`💡 提示` 新局免费 1 次、之后知识库积分较基准 +5 解锁 1 次（不扣分）；`R` 重开          |
-
-通用快捷键：`P` 暂停 / 继续（任意模式，画面叠加「已暂停 / 按 P 继续」提示）；`R` 重开 / 换关 / 换局（信息条里的「R 重开 / R 换一关 / R 随机换关 / R 换一局」文字可直接点击）。 
+💡 Answer more questions for a surprise.  
+💡 多答题有惊喜。
 
 ---
 
+## WorkBuddy Development History
 ## WorkBuddy 开发过程
 
-本项目由 **WorkBuddy** 持续迭代开发，版本从 0 开始，逐步演进至 `v2.10.165`。主要里程碑：
+The main features were iterated with **WorkBuddy** from scratch to `v2.18.220`. This section keeps only the **major** milestones;  
+本项目主要功能由 **WorkBuddy** 持续迭代开发，从零演进到 `v2.18.220`。本节只保留**大功能**的演进脉络；
 
-1. **界面与主题**：关于框样式、署名与跳转、GitHub/Gitee 按钮、明暗主题切换、主题按钮去文字化。
-2. **信息框增强**：点击图标/标题打开、显示内核与 PHP 版本、WorkBuddy 品牌署名、内嵌贪吃蛇、`ℹ️` 改 `💬`。
-3. **离线适配**：图标改 data URI 内联，解决 `file://` 下图标不显示；更新在 file 模式降级为下载。
-4. **内核加载重构**：因 Firefox / Edge 在 `file://` 下报 `Failed to fetch dynamically imported module`，放弃内联方案，改为外置经典脚本 bundle（`micropython.bundle.js`），file 模式用经典 Worker + `importScripts()`，HTTP 模式用 module Worker。
-5. **示例**：示例库从最初的几个例子扩充到 15 个分类、100 多个可直接运行的程序，按类别浏览、一键载入。
-6. **常用链接**：整理官网、文档、固件下载、中文社区等常用网址，放进下拉菜单，点一下即可打开。
-7. **贪吃蛇打磨**：署名文字与配色、CELL 自适应、食物数量/定时/上限、抗 Edge rAF 节流的独立定时器、手动/自动双主题配色、修复跨色系渐变导致的「混色」问题。
-8. **小游戏模式**：大屏下拉框切换，**数字键 1-9 快速切换序号 1-9 的游戏**（序号连续无缺漏，10~20 仅从下拉框选择）；退出大屏会记住当前模式，刷新页面后也能恢复上次选择的小游戏，小游戏仅大屏可用。
-9. **多标签工具箱**：网页标题改为「MicroPython 工具箱」，顶部五个标签页 —— `mpy`（原完整页面，功能不变）、`知识库`、`计算`、`选项`、`关于`。标签选中状态本地保存，刷新后恢复，支持左右方向键切换。
-   - **选项页**：主题切换按钮与布局切换按钮统一放在本页；主题快捷键 `T` / `Ctrl/⌘+J` **全局有效**（任意标签页均可切换，文本输入中除外），布局快捷键 `L` **仅在 mpy 页有效**。
-   - **知识库页**：内嵌答题系统（题库外置 `KnowledgeBase.js`，版本 v1.0.2、1000 题，替换该文件即可更新题库），随机抽题、四选一、答后即时判分并自动进入下一题；**累计总分持久化**（localStorage），统计栏显示本轮得分 / 已答题数 / 累计总分 / 题库总数；「重新开始」清零本轮得分与答题数（累计总分保留）。
-   - **关于页**：常驻展示原信息框内容（版本 / 内核 / PHP / 知识库版本 / 功能 / 快捷键 / 署名 / 内嵌贪吃蛇摸鱼游戏），主要功能与快捷键，`Esc` 可返回 mpy；`Alt+A` 全局切换到关于页。「MicroPython中文社区」署名文字左侧显示社区金龙 Logo（base64 内联、高 32px），关于框内四个版本号统一为离线版 shields.io 两段式徽章：左段为中文标签（当前内核版本 / PHP 版本 / 知识库版本 / 程序版本），右段为彩色版本号（蓝 / 橙 / 紫 / 亮绿，均不带 v 前缀、不联网）；内核版本取本地 wasm 值。
-10. **游戏模式解锁门槛**：大屏游戏模式不再随意进入 —— 需**知识库累计总分达到 100 及以上**；未解锁只显示小屏。解锁状态持久化（localStorage）。贪吃蛇加速改为**连续按同向方向键 2 次以上**才加速，忽略长按 repeat 事件，避免手动操作越按越快。
-11. **贪吃蛇无尽模式**：在「群雄争霸」基础上新增「无尽」子模式 —— 玩家撞死后从零继续、15 条电脑蛇撞死后重新增加、不设 100 分上限；电脑蛇速度分快/中/慢三档、同屏有快有慢，重生后编号往后顺延（PC16、PC17…，不复用旧编号）且颜色随机变化，分数栏只显示玩家与排名前三的电脑蛇。
-12. **多文件 IDE 化**：编辑器支持多标签文档、左侧 `/flash` 文件列表（新建/打开/保存/删除）、示例在新文件打开、`Ctrl/⌘+S` 保存、`Ctrl/⌘+Enter` 运行当前文件；内核工作目录切到 `/flash`，启动自动运行 `/flash/main.py`；REPL `Ctrl/⌘+D` 软复位；顶栏主题按钮图标化并在其后加入布局按钮与文件列表开关按钮。
-13. **增加选项**：增加系统选项，可以根据个人习惯灵活设置。
-14. **lib目录**：将 `./lib` 目录映射为程序文件系统的 `/lib`，可以用 `os.listdir()` 查看，可以 `import` 其中的文件。使用时先将`py`文件放入 `./lib` 目录，然后运行 `make_lib_bundle.py` 生成清单文件 `./lib/manifest.json` 和对应模块 `lib.bundle.js`。
-15. **内置`/flash`文件系统**：新增持久化内置文件系统 `/flash`，可以在其中创建、修改、删除文件/文件夹，用户程序可以使用。
-16. **计算工具**：「计算」标签页落地为多子标签工具——**进制转换**（2–36 任意进制、手工输入/下拉预设、大整数）与 **校验**（4–128 位 CRC、22 种常用模式 + 自定义多项式、输入/输出翻转、初始值、HEX/字符串双模式），全部即时计算，CRC 采用通用 Rocksoft 模型、校验值与官方一致。
-17. **计算工具增强**：运行按钮移到保存按钮右侧；进制转换支持**浮点数**（分数部分精确运算、循环小数展开）且点击结果自动复制；「校验」页新增 10 种**校验和**（累加和/异或/LRC/NMEA-0183/Adler-32/Fletcher/BSD）与**多文件校验表格**（CRC32/MD5/SHA-1/SHA-256/SHA-512）。
-18. **代码助手**：编辑器新增**代码助手**（`Alt + /` / `Ctrl + Space` 唤出），30 多个模板覆盖循环、多种 try/except、函数、class、异步等，输入关键字 + `Tab` 展开并保持缩进。
-19. **时间工具**：计算页新增**「时间」子标签**：两个时间框、多格式智能解析（时间戳 / ISO 8601 / 中文 / RFC 2822 / 相对时间等）、详尽的时间详单（年内位置 / ISO 周 / 儒略日 / 时区等）与双时间差（精确时长 + 日历差 + 工作日 / 周末统计）。
-20. **模板完善与时间工具增强**：代码助手完善 `class` / `clsi` / `prop` 模板并新增 `clsfull` 全功能类骨架（共 34 个模板）。时间页在原输入框下方增加**六个格式互转输入框**（修改失焦即同步全部），新增**农历信息**（农历日期、干支生肖、农历节日、节气，1900–2100），时间差中的**日历差移至最后单独一行全宽展示**。选项页新增**「点击结果自动复制」**开关，默认开启，可关闭计算工具的点击复制行为。
-21. **文件系统挂载到根目录 /**：**移除**原先「本地 `./lib` 映射为内核 `/lib`」的功能（不再读取 `lib/` 目录与 `lib.bundle.js`）。内核启动后默认以 wasm 根目录 `/` 为工作目录，自动创建 `/flash` 与 `/lib` 并加入 `sys.path`；文件列表可浏览根目录、在任意层级（含 `/`）新建文件 / 文件夹；持久化范围由仅 `/flash` 扩展到**整个文件系统**（排除 `/dev` 等虚拟目录，兼容旧快照格式）。
-22. **文件列表与时间差细节优化**：根目录下内核自带的 `tmp` / `home` / `dev` / `proc` 虚拟目录不再显示；「新建文件夹」按钮改用**黄色图标**以区别于「新建文件」。时间页「日历差」从独立整行改回**时间差网格中的一项**，紧跟「周末天数」之后、样式相同而宽度为普通项的 2 倍。
-23. **日历时间选择器**：时间 A / B 标签前新增 📅 按钮，点击弹出自定义日历浮层（年/月导航、日期网格、时分秒、现在/取消/确定），选择后填入对应输入框并即时解析，支持点击外部与 `Esc` 关闭。
-24. **知识库分类筛选**：知识库顶部新增**分类下拉框**（首项「所有」+ 各分类并标注题数），选择分类后只出该分类题目，切换分类重置本轮进度；头部布局随之调整。
-25. **两种华容道**：摸鱼游戏新增**数字华容道**与**经典华容道**。数字华容道支持 3×3 / 4×4 / 5×5 / 3×4 / 4×5 / 5×3 / 5×4 / 6×6 共 8 种长宽，从完成态随机合法打乱保证有解，按尺寸记录玩家历史最低步数。经典华容道为 4×5 棋盘、10 枚棋子（曹操 2×2、五虎将、四小兵），内置横刀立马（理论最优 81 步）、齐头并进（60）、指挥若定（70）、兵分三路（72）、迂回而行（43）、双门紧锁（53）、退守深营（88）共 7 个经典布局，按布局记录玩家历史最低步数并对照理论最优，连续移动同一块算一步。
-26. **游戏进度保存与知识库积分**：贪吃蛇、扫雷、俄罗斯方块、坦克大战、推箱子、数独、2048、独立钻石、五子棋、黑白棋、数字华容道、经典华容道共 12 款游戏的**当前局面**在退出大屏、切换游戏、刷新或关闭页面时自动保存，重新进入时恢复续玩；按 `R` 重开则丢弃存档重新开局。知识库新增**💡 提示**按钮：消耗 5 累计积分即可排除一个错误选项（不排除正确答案），每题限用一次、答过后不可再用（答对得分现为每题 1 分，见里程碑 28）。
-27. **存档完善与执子选择**：修复按 `Esc` 退出大屏时因先停止游戏循环而漏存进度的问题。**五子棋 / 黑白棋**新增**执黑 / 执白**下拉框（执黑先手、执白后手，AI 执相反颜色），选择持久化，刷新后仍生效。**经典华容道**新增 **💡 提示**按钮：内置形状归一化 BFS 求解器从当前局面算出下一步，高亮应移动的棋子与方向（6 秒），无法求解时给出把曹操向出口推进的启发式提示；积分不足时按钮置灰（提示消耗积分规则见里程碑 28）。
-28. **积分规则调整与华容道提示里程碑**：知识库**答对得分恢复为每题 1 分**（此前 v2.7.88 曾提升为 5 分），知识库内**每提示一次仍从总分扣除 5 分**。经典华容道提示改为**积分里程碑解锁、不再扣分**：每局开始时免费提示 1 次，用掉后以当时累计总分为基准，知识库总分相对基准**每增加 5 分才解锁 1 次**提示，超出部分不累计次数（用掉后基准重置为当前总分，需再涨 5 分才能再次提示）。提示资格随局面存档持久化，切换游戏 / 刷新 / 退出大屏后仍保持；按钮实时反映资格状态，未解锁时置灰并在悬停提示中还差多少分。
-29. **小游戏信息条布局统一**：重新规划大屏摸鱼模式顶部信息条的布局与风格，消除此前 11 / 12 / 13 / 14px 字号混排与不对齐问题。引入统一字号阶梯（分数 HUD 16px、信息文字 12px、下拉与按钮 12px）与统一控件高度 28px，所有信息条垂直居中、间距一致、数字统一等宽（tabular-nums）；通用小游戏条 `#arcadeInfo` 由行内流改为 flex + gap 分隔，空片段自动隐藏，移除原全角空格分隔 hack。覆盖贪吃蛇、俄罗斯方块、2048、群雄/无尽、扫雷、推箱子、炸弹人、坦克、生命游戏及两种华容道等全部游戏的操作提示行。
-30. **钻石迷阵 / 空当接龙**：摸鱼游戏由 18 款扩充至 **20 款**。新增 **钻石迷阵**（Bejeweled Classic 风格 8×8 三消，7 种宝石切面渲染，四连火焰宝石炸 3×3、五连直线闪电宝石清行列、L/T 形超新星消同色，连锁倍率计分，自动检测无解洗牌，`H` 高亮可行交换）与 **空当接龙**（标准 52 张牌，8 列牌阵 + 4 空当 + 4 回收区，红黑交替降序堆叠，超级移动规则，单击选牌落牌、双击自动回收、撤销栈、提示与自动收牌）。两款均实现完整 `snapshot/restore` 局面存档，切换游戏 / 退出大屏 / 刷新页面后原样续玩，并沿用统一的信息条布局风格。
-31. **两款游戏交互完善和打磨**：**钻石迷阵**新增本关进度显示，反复打磨皮肤和主题。空当接龙修复**双击无反应**的问题，完善**自动收牌**，新增**历史累计通关次数**显示并持久化；修复移动 bug 和过关动画显示 bug。
-32. **单位换算**：「计算」标签页新增第四个子标签**「单位」**，参考 Qalculate! 组织 **24 个类别**（长度 / 面积 / 体积 / 质量 / 时间 / 温度 / 速度 / 力 / 能量 / 功率 / 压强 / 频率 / 角度 / 数据存储 / 数据速率 / 电流 / 电压 / 电阻 / 电容 / 电感 / 电荷 / 物质的量 / 发光强度 / 辐射剂量），其中长度、面积、体积、质量、数据等按**公制 / 英制 / 中国市制 / 天文 / SI / IEC / 位**等细分**子类**。
-33. **炸弹人 FC 风格重制**：按原版附图重绘画面；新增每关 200 秒限时，超时从门涌出 20 只最强 boss，炸道具或门刷 10 怪，每关最多 3 道具；道具补齐穿炸弹 / 无敌 / 防爆 / 加命与 🐍（拾取后怪物全灭），玩家与怪物默认不能穿过炸弹（穿炸弹道具例外）。
-34. **游戏调整排序**：空当接龙 / 钻石迷阵前移至序号 6 / 7、2048 为 8，其余顺延。
-35. **炸弹人打磨与扫雷记录**：炸弹人更多细节打磨。扫雷最高记录由「雷数」修复为「最快通关用时」（信息栏显示「最快 Xs」，更小者更新并持久化），各档位独立不共用（兼容迁移旧单值记录）。
-36. **计算模块风格统一**：子标签「进制转换」更名为「进制」；计算工具下所有输入框（文本 / 数字 / 下拉 / 文本域 / 时间多格式框）统一为中性凹陷风格，所有结果输出框（进制 / CRC / 校验和 / 文件校验 / 时间详情与时间差 / 单位换算）统一为强调色风格（淡底 + 强调边框 + 左侧竖条），输入与输出一眼可辨；输入框进一步采用独立蓝色系（淡蓝底 + 蓝色边框），与紫色结果框对比更鲜明。同期合并计算模块重复的 CSS 覆盖定义为原始定义处，精简结构。
-37. **炸弹人 FC 风格重制**：按原版附图重绘画面（绿色草地、银灰立体硬块、灰白砖墙、蓝白机器人、金色道具牌、橙红怪物、石砌拱门）；新增每关 200 秒限时，超时从门涌出 20 只最强 boss，炸道具或门刷 10 怪，每关最多 3 道具；道具补齐穿炸弹 / 无敌 / 防爆 / 加命与 🐍（拾取后怪物全灭），玩家与怪物默认不能穿过炸弹（穿炸弹道具例外）。
-38. **游戏排序与炸弹人细节**：空当接龙 / 钻石迷阵前移至序号 6 / 7、2048 为 8，其余顺延。炸弹人软砖改为规整整块砖、道具放大加描边提升辨识度；修复炸墙刚掉出的道具被本次爆炸误判烧毁而变怪的问题（仅后续爆炸可炸道具刷怪）。
-39. **炸弹人打磨与扫雷记录**：软砖改为错缝立体砖、修复右侧道具图例图标不显示（`it.key` 误写为 `it.type`）并放大图例；🐍 道具改为每 5 关才可能出现一次。扫雷最高记录由「雷数」改为「最快通关用时」（信息栏显示「最快 Xs」，更小者更新并持久化）。
-40. **扫雷分分辨率记录 + 炸弹人墙体贴图**：扫雷最快通关时间按「列×行」分辨率分别记录、各档位独立不共用（兼容迁移旧单值记录）；炸弹人硬块/软砖改用从截图提取的 FC 原版贴图（内嵌 base64、整格独立绘制，避免错缝溢出），草地用素材采样纯绿色；软砖贴图由简陋色块改为参照 4.jpg 绘制的 **256×256 高清 FC 错缝砖墙**（银灰砖主体 / 白色高光上沿 / 黑色砖缝），硬块贴图保持原样，均整格独立绘制避免错乱。
-41. **计算模块风格统一**：子标签「进制转换」更名为「进制」；计算工具下所有输入框（文本 / 数字 / 下拉 / 文本域 / 时间多格式框）统一为中性凹陷风格，所有结果输出框（进制 / CRC / 校验和 / 文件校验 / 时间详情与时间差 / 单位换算）统一为强调色风格（淡底 + 强调边框 + 左侧竖条），输入与输出一眼可辨；输入框进一步采用独立蓝色系（淡蓝底 + 蓝色边框），与紫色结果框对比更鲜明。同期合并计算模块重复的 CSS 覆盖定义为原始定义处，精简结构。
-42. **小游戏鼠标/触屏适配**：新增统一手势层（单击/双击/长按/拖动，双击首下先生效以消除副作用）。贪吃蛇点击四周转向、同向双击加速、反向减速；俄罗斯方块点方块旋转、点两侧移动、点下方软降（留 2 格防误触）；扫雷单击翻开、长按或右键插旗；坦克点空白设方向移动、双击开火；炸弹人点空白移动、点脚下/长按放弹、遥控；2048 拖动滑动。操作提示同步更新。
-43. **贪吃蛇修复**：贪吃蛇修复终局存档导致的 game over 卡死和所有 PC 蛇永久冻结。修复：存档补全 `speed`；`snakeRestore()` 对每条 PC 蛇的 body/dir/speed/color/acc/编号逐字段校验并兜底（旧坏存档进入时自动修复，无需清数据）；帧循环再加一道 `speed` 现场重算防线。
-44. **鼠标控制调优**：优化各游戏的鼠标控制。坦克改为单击走一格、长按持续移动；2048 点击四条边移动（四角不动作）；俄罗斯方块控制改为点中上部旋转、点底部硬降、按住拖动左右移。
-45. **单位扩充、时间标签与内核 CDN 回退**：单位换算**面积类新增「中国市制」子类**（顷 / 亩 / 分 / 厘 / 平方丈 / 平方尺 / 平方寸，1 亩 = 2000/3 m²），并整理其它分类补充中国度量单位——长度加厘/毫、质量加担/厘、体积加市制石/斗/升/合、时间加中国计时（时辰/刻/更/炷香）。计算页「时间」子页点击**「时间 A」「时间 B」标签**即填入当前时间，与下方「当前时间 → A/B」按钮等效。内核资产新增**启动回退**：启动时若 http(s) 下缺 `micropython.mjs`/`micropython.wasm`、file 下缺 `micropython.bundle.js`，自动从**多个 CDN 逐个故障转移**下载内核（http 转 Blob URL、file 现场生成 bundle Blob）临时加载，就绪后提示一键通过原有「更新到本地」功能永久保存；`WORKER_SRC` 改为函数以便回退 URL 生效，重启内核复用已下载资产。
-46. **缩放窗口不再重开小游戏**：移除窗口 `resize` 时的 `resetGame(false)`，改为**仅同步画布像素尺寸并重绘当前局面**（rAF 合并连续 resize），所有小游戏（贪吃蛇、俄罗斯方块、2048、生命游戏及各 arcade）调整窗口大小后进度保留、不再清空重来。贪吃蛇**保持原逻辑网格 `cols/rows` 不变**，避免窗口变小导致蛇越界撞墙，其余游戏绘制本就每帧按 `clientWidth` 自适应。
+per-version, per-change details (implementation, fixes, pitfalls) live in [`change.log`](change.log), whose `[NN]` numbers match the milestones mentioned here.  
+按版本、按改动的细节（实现方式、修复项、踩过的坑）全部记录在 [`change.log`](change.log)，其中的编号 `[NN]` 与本文提到的「里程碑 NN」一一对应。
+
+| Stage<br>阶段 | Milestones<br>里程碑 | Major features<br>大功能 |
+|-------|------------|----------------|
+| **Single-page prototype**<br>**单页原型** | 1–8 | Info box, light/dark themes, offline icon inlining, kernel loading rework (inline → external bundle + classic Worker)<br>关于框 / 信息框、明暗主题、离线图标内联、内核加载方式重构（内联 → 外置 bundle + 经典 Worker） |
+| **Multi-tab toolbox**<br>**多标签工具箱** | 9–13 | Five tabs (`mpy` / knowledge base / tools / options / about), large-screen games and unlock thresholds, Snake endless mode, multi-file IDE, system options<br>五个标签页（`mpy` / 知识库 / 计算 / 选项 / 关于）、小游戏大屏与解锁门槛、贪吃蛇无尽模式、多文件 IDE 化、系统选项 |
+| **File system and tools**<br>**文件系统与计算** | 14–22 | `./lib` mapping → built-in `/flash` → whole wasm file system mounted at `/`; radix / CRC / time tools and the code assistant<br>`./lib` 映射 → 内置 `/flash` → 整个 wasm 文件系统挂到根目录 `/`；进制 / CRC / 时间工具与代码助手 |
+| **More easter eggs**<br>**彩蛋扩张** | 23–56 | More games, saves, AI control, difficulty levels, hints, record panel, lists, mouse/touch gestures<br>增加数量、、存档、AI操作、难度、提示、记录面板、列表、鼠标触屏手势等 |
+| **Multilingual and devices**<Br>**多语言与真机** | 59–71 | Chinese/English i18n, WebSerial connection to real boards (raw REPL kernel, on-board file read/write, faster connection and soft reset)<br>中英双语 i18n、WebSerial 直连开发板（raw REPL 内核、板载文件读写、连接与软复位提速） |
+| **Editor and data**<br>**编辑器与数据** | 67–87 | Folding / outline / column selection / find-replace / VSCode shortcuts, backup format v2→v3 (XOR + checksum), external example and question libraries<br>折叠 / 大纲 / 列选 / 查找替换 / VSCode 快捷键、备份格式 v2→v3（异或 + 校验）、外部示例库与题库 |
+| **Single-file delivery**<br>**单文件交付** | 87 | Kernel embedded in HTML (`script[type=text/plain]`) + `build.py`, code reorganised into modules `M0`–`M13`<br>内核内嵌进 HTML（`script[type=text/plain]`）+ `build.py` 构建工具，代码按 `M0`–`M13` 模块重排 |
+| **Final polish**<br>**收尾打磨** | 88–92 | Info page rewritten as data-driven, directory split (`js/` runtime + `data/` sources), editor undo chain fixed, column selection reworked, `main.py` lifecycle<br>关于页数据驱动重写、目录分层（`js/` 运行时 + `data/` 源）、编辑器撤销链路修复、列选重做、`main.py` 生命周期 |
+
+### Design Principles
+### 设计取向
+
+- **Single file first**: the kernel, examples and question bank can all be embedded in `index.html`; one double-click runs everything, and external files are only updatable copies with automatic fallback.  
+  **单文件优先**：内核、示例库、题库都能内嵌进 `index.html`，一个文件双击即用；外置文件只是「可更新的副本」，缺失时自动回退。
+- **Zero dependencies, zero build**: no front-end framework or bundler; `build.py` uses only the Python standard library; the editor is a native `textarea` plus a self-drawn highlight layer.  
+  **零依赖零构建**：不引入前端框架与打包器，`build.py` 只用 Python 标准库；编辑器基于原生 `textarea` + 自绘高亮层。
+- **Offline-ready**: icons, fonts and the kernel are all local; `file://` and disconnected use behave the same.  
+  **离线可用**：图标、字体、内核全部本地化，`file://` 与断网环境功能一致。
+- **Progressive enhancement**: WebAssembly, WebSerial and multi-CDN fallback all follow "use if available, degrade with a hint otherwise".  
+  **渐进增强**：WebAssembly、WebSerial、多 CDN 回退都按「有则用、无则降级并提示」实现。
+
+### Version Numbering
 
 ### 版本号规则
 
-格式为 `主版本.次版本.build`，单一修改点为配置区 `const APP_VERSION`（显示在「关于」框）。
+The format is `major.minor.build`.  
+格式为 `主版本.次版本.build`。
 
-| 段     | 名称      | 递增规则                                  |
-| ----- | ------- | ------------------------------------- |
-| 第 1 位 | 主版本号    | **人工指定**，仅在明确要求时变更，不自动递增              |
-| 第 2 位 | 次版本号    | 本轮有**较大功能增加**时 +1，否则不变                |
-| 第 3 位 | build 号 | **每次修改都 +1**；主版本 / 次版本变化时**不归零**，继续累加 |
+| Part 段 | Name 名称 | Rule 递增规则 |
+|------|------|------|
+| 1st<br>第 1 位 | Major<br>主版本号 | Changed only when explicitly requested; never auto-incremented<br>仅在明确要求时变更，不自动递增 |
+| 2nd<br>第 2 位 | Minor<br>次版本号 | +1 when this round adds a **major feature**, otherwise unchanged<br>本轮有**较大功能增加**时 +1，否则不变 |
+| 3rd<br>第 3 位 | Build | **+1 on every change**; it does **not** reset when major/minor changes<br>**每次修改 +1**；主版本 / 次版本变化时**不归零** |
 
 ---
 
+## Credits
 ## 鸣谢
 
-- **MicroPython 中文社区** — 项目设计与维护
-- **MicroPython** — 强大的嵌入式 Python 实现
-- **WorkBuddy** — 开发与迭代支持
+- **MicroPython Chinese Community** — project design and maintenance  
+  **MicroPython 中文社区** — 项目设计与维护
+- **MicroPython** — the powerful embedded Python implementation  
+  **MicroPython** — 强大的嵌入式 Python 实现
+- **WorkBuddy** — development and iteration support  
+  **WorkBuddy** — 开发与迭代支持
 
-项目主页：[GitHub](https://github.com/shaoziyang/MicroPythonPlayground) · [Gitee](https://gitee.com/shaoziyang/MicroPythonPlayground)
+## Project Home
+## 项目主页
+
+- [![github](https://img.shields.io/badge/github-black?logo=github) GitHub](https://github.com/shaoziyang/MicroPythonPlayground)
+- [![gitee](https://img.shields.io/badge/gitee-red?logo=gitee) Gitee](https://gitee.com/shaoziyang/MicroPythonPlayground)
+ 

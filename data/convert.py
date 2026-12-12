@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MicroPython ToolBox · Markdown to JS converter
+r"""MicroPython ToolBox · Markdown to JS converter
 
 Converts a knowledge-base / example-library Markdown file into the JavaScript
 file that index.html (and build.py) can read.

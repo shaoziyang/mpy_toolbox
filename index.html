@@ -799,18 +799,45 @@
   body.file-resizing { cursor: col-resize; user-select: none; }
 
   .file-list { flex: 1 1 auto; overflow: auto; padding: 5px 6px; scrollbar-width: thin; }
-  .file-empty { padding: 10px 6px; color: var(--muted-2); font-size: 11px; }
+  .file-empty { padding: 10px 6px; color: var(--muted-2); font-size: 12px; }
+  /* 文件列表面板底部：内核 / 存储信息框（类似 REPL 开机信息） */
+  .file-sysinfo {
+    flex: none; padding: 8px 9px 9px; border-top: 1px solid var(--border-soft);
+    background: var(--panel-1, transparent); font-size: 12px; line-height: 1.55;
+  }
+  .fsi-row { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  .fsi-k { flex: none; width: 54px; color: var(--muted-2); }
+  .fsi-v {
+    flex: 1 1 auto; min-width: 0; color: var(--fg-soft); font-family: var(--mono);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .fsi-bar {
+    height: 3px; margin-top: 4px; border-radius: 99px; overflow: hidden;
+    background: var(--btn-bg-hover, rgba(127,127,127,.18));
+  }
+  .fsi-bar-fill {
+    display: block; height: 100%; width: 0%; border-radius: 99px;
+    background: var(--accent, #4f8cff); transition: width .35s ease;
+  }
+  .fsi-bar-fill.is-high { background: #e0a308; }
+  .fsi-bar-fill.is-full { background: var(--err, #dc2626); }
+  .fsi-foot { margin-top: 4px; color: var(--muted-2); font-size: 10.5px; font-family: var(--mono); }
   .file-item {
-    display: flex; align-items: center; gap: 6px;
-    height: 25px; padding: 0 5px; border-radius: 5px;
+    display: flex; align-items: center; gap: 7px;
+    height: 29px; padding: 0 5px; border-radius: 5px;
     cursor: pointer; color: var(--fg-soft); user-select: none;
   }
   .file-item:hover { background: var(--btn-bg-hover); }
   .file-item.active { background: var(--accent-soft, var(--btn-bg-hover)); color: var(--accent); }
-  .file-item .file-ico { flex: none; opacity: .85; }
+  .file-item .file-ico { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+  .file-item .file-ico .fico-img { width: 18px; height: 18px; display: block; object-fit: contain; }
   .file-item .file-name {
     flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-family: var(--mono); font-size: 11.5px;
+    font-family: var(--mono); font-size: 13px;
+  }
+  .file-item .file-size {
+    flex: none; white-space: nowrap; font-family: var(--mono); font-size: 11.5px;
+    color: var(--muted-2); font-variant-numeric: tabular-nums;
   }
   .file-item .file-del {
     flex: none; width: 15px; height: 15px; display: grid; place-items: center;
@@ -1259,6 +1286,118 @@
   }
   .up-status .ok { color: var(--ok); }
   .up-status .fail { color: var(--err); }
+
+  /* ---------- WebSerial 端口选择框（USB 转串口在前 / 系统串口 ttyS* 在后） ---------- */
+  /* 就近弹出：遮罩只负责「点外部关闭」，不拦截视觉；面板由 JS 按触发按钮位置定位 */
+  .serial-picker-overlay {
+    position: fixed; inset: 0; z-index: 80;
+    background: transparent;
+    animation: sp-fade .14s ease-out;
+  }
+  @keyframes sp-fade { from { opacity: 0; } to { opacity: 1; } }
+  .serial-picker {
+    position: fixed; z-index: 1;
+    width: 390px; max-width: calc(100vw - 16px);
+    max-height: min(70vh, 470px);
+    display: flex; flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(0,0,0,.42);
+    overflow: hidden;
+    animation: sp-pop .16s ease-out;
+  }
+  @keyframes sp-pop {
+    from { opacity: 0; transform: translateY(-6px) scale(.985); }
+    to   { opacity: 1; transform: none; }
+  }
+  /* 指向串口按钮的小箭头，让弹层和按钮的从属关系一目了然 */
+  .sp-caret {
+    position: fixed; z-index: 0;
+    width: 10px; height: 10px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+  .sp-caret.is-below { border-right: 0; border-bottom: 0; }
+  .sp-caret.is-above { border-left: 0; border-top: 0; }
+  .sp-head {
+    flex: none; display: flex; align-items: center; gap: 8px;
+    padding: 11px 10px 11px 14px;
+    border-bottom: 1px solid var(--border-soft);
+    background: var(--panel-2);
+  }
+  .sp-title { font-size: 13.5px; font-weight: 650; color: var(--fg); }
+  .sp-close {
+    margin-left: auto; width: 26px; height: 26px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 0; border-radius: 6px; background: transparent;
+    color: var(--muted); font-size: 14px; cursor: pointer;
+  }
+  .sp-close:hover { background: var(--btn-bg-hover); color: var(--fg); }
+  .sp-list {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    padding: 8px; display: flex; flex-direction: column; gap: 4px;
+    scrollbar-width: thin;
+  }
+  .sp-item {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; text-align: left;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer;
+    border: 1px solid transparent;
+    background: transparent; color: var(--fg);
+    font: inherit;
+  }
+  .sp-item:hover, .sp-item:focus-visible { background: var(--btn-bg-hover); outline: none; }
+  .sp-item.is-last { border-color: var(--accent); background: var(--accent-soft); }
+  .sp-item.is-last:hover, .sp-item.is-last:focus-visible { background: var(--accent-soft); }
+  .sp-ico {
+    flex: none; width: 28px; height: 28px; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--panel-2); color: var(--muted);
+  }
+  .sp-item.is-usb .sp-ico { color: var(--accent); background: var(--accent-soft); }
+  .sp-ico svg { display: block; width: 15px; height: 15px; }
+  .sp-main { flex: 1 1 auto; min-width: 0; display: block; }
+  .sp-name {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 600; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sp-name-txt { overflow: hidden; text-overflow: ellipsis; }
+  .sp-tag {
+    flex: none; padding: 1px 5px; border-radius: 4px;
+    font-size: 10px; font-weight: 600; line-height: 1.5;
+    color: var(--accent); background: var(--panel);
+    border: 1px solid var(--accent);
+  }
+  .sp-sub {
+    display: block; margin-top: 2px;
+    font: 11px/1.4 var(--mono); color: var(--muted-2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sp-item:not(.is-usb) .sp-sub { font-family: var(--ui); }
+  .sp-empty {
+    padding: 16px 10px 14px; text-align: center;
+    color: var(--muted); font-size: 12px; line-height: 1.65;
+  }
+  .sp-empty b { display: block; margin-bottom: 4px; color: var(--fg-soft); font-size: 13px; font-weight: 600; }
+  .sp-foot {
+    flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border-soft);
+    background: var(--panel-2);
+  }
+  .sp-foot button {
+    height: 30px; padding: 0 11px; border-radius: 7px;
+    font-size: 12.5px; white-space: nowrap; cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel); color: var(--fg);
+  }
+  .sp-foot button:hover { border-color: var(--accent); color: var(--accent); }
+  .sp-foot .sp-more { margin-right: auto; border-color: var(--accent); color: var(--accent); }
+  .sp-foot .sp-more:hover { background: var(--accent-soft); }
+  .sp-foot .sp-cancel { color: var(--muted); }
 
   /* ---------- 关于 ---------- */
   /* 💬 按钮已删除（「关于」改为仅通过顶部标签页进入） */
@@ -2077,6 +2216,39 @@
   }
   .calc-input { width: 120px; }
   .calc-input.wide { width: 100%; }
+  /* 文字/string 工具 */
+  .str-pick-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .str-pick-row label { color: var(--muted); font-size: 12px; }
+  .str-func-sel { min-width: 260px; }
+  .str-opt { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin: 8px 0; }
+  .str-opt[hidden], .str-btns[hidden], .calc-desc[hidden], .str-stats[hidden], .str-field[hidden] { display: none; }
+  .str-btns { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0; }
+  .str-btns > .btn { align-self: flex-start; min-width: 96px; }
+  .str-field { margin: 8px 0; }
+  .str-textarea { min-height: 110px; word-break: normal; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .str-out {
+    font: 12.5px/1.6 var(--mono); color: var(--fg); background: var(--in-bg);
+    border: 1px solid var(--in-border); border-radius: 8px; padding: 10px 12px;
+    min-height: 80px; max-height: 640px; overflow: auto; white-space: pre-wrap;
+    overflow-wrap: anywhere; word-break: break-word; margin: 0; user-select: all;
+    resize: vertical;
+  }
+  .str-out.err { color: var(--err); border-color: var(--err); }
+  .str-out .jk { color: #7aa2f7; }        /* JSON key */
+  .str-out .js { color: #9ece6a; }        /* JSON string */
+  .str-out .jn { color: #ff9e64; }        /* JSON number */
+  .str-out .jb { color: #bb9af7; font-weight: 650; } /* JSON bool/null */
+  .btn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .btn-grid .btn { justify-content: center; }
+  .regex-result {
+    font: 12.5px/1.7 var(--mono); background: var(--in-bg); border: 1px solid var(--in-border);
+    border-radius: 8px; padding: 10px 12px; min-height: 44px; max-height: 260px; overflow: auto;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .regex-result mark { background: var(--accent-soft); color: var(--accent); border-radius: 3px; padding: 0 1px; }
+  .regex-result .cap { color: #7aa2f7; border-bottom: 1px dotted #7aa2f7; }
+  .str-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 4px 0 10px; font-size: 12px; color: var(--muted); }
+  .str-stats b { color: var(--accent); font: 600 13px var(--mono); }
   .calc-select { height: 35px; min-width: 150px; font-family: var(--ui); cursor: pointer; }
   .calc-textarea { width: 100%; min-height: 74px; resize: vertical; line-height: 1.55; word-break: break-all; }
   /* 结果输出框：强调色淡底 + 左侧竖条，与蓝色输入框明显区分 */
@@ -2089,6 +2261,10 @@
   .calc-out.err { color: var(--err); border-color: var(--err); background: transparent; }
   .calc-actions { display: flex; gap: 10px; flex-wrap: wrap; }
   .calc-checks { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  .batch-params { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; margin: 6px 0; }
+  .batch-params .calc-field { min-width: 120px; }
+  .batch-params .calc-checks { flex: 1 1 100%; }
+  .calc-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
   .calc-checks label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fg-soft); cursor: pointer; }
   .calc-checks input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
   .calc-radio { display: inline-flex; gap: 12px; align-items: center; }
@@ -2428,6 +2604,7 @@
     'MicroPython 工具箱':'MicroPython Toolbox','MicroPython中文社区':'MicroPython Chinese Community',
     'MicroPython Playground':'MicroPython Playground','micropython中文资料':'MicroPython Chinese Resources',
     '程序版本':'Version','知识库版本':'KB Version','示例库版本':'Examples Version','当前内核版本':'Current Kernel Version',
+    '固件':'Firmware','开发板':'Board','端口':'Port','堆内存':'Heap','存储':'Storage','未知':'Unknown',
     '检查更新':'Check Updates','更新到本地':'Update Local','下载更新':'Download Update',
     '检查 MicroPython 内核是否有新版本':'Check for a newer MicroPython kernel',
     '有新版本时可用：由服务器上的 update.php 下载新内核并覆盖到本地目录':'When a new version is available: download the new kernel via update.php on the server and overwrite the local copy',
@@ -2513,6 +2690,14 @@
     '通过 WebSerial 连接 MicroPython 开发板':'Connect MicroPython board via WebSerial',
     '断开 WebSerial 开发板':'Disconnect WebSerial board',
     'Web 串口不可用（需 https 或 localhost）':'Web Serial unavailable (requires https or localhost)',
+    /* WebSerial 端口选择框 */
+    '选择串口':'Select serial port','选择其他串口…':'Other port…','系统串口':'System serial',
+    'USB 串口':'USB serial','上次使用':'Last used','USB 串口…':'USB serial…','全部端口…':'All ports…',
+    '尚未授权任何串口':'No port authorized yet',
+    '板载串口（ttyS*/COM1），一般用不到':'On-board UART (ttyS*/COM1), rarely used',
+    '打开浏览器的端口选择框，授权新设备':'Open the browser port picker to authorize a device',
+    '打开浏览器端口选择框，只显示 USB 转串口设备（不含 ttyS* 等系统串口）':'Open the browser picker showing USB serial devices only (no ttyS*)',
+    '包括板载 / 系统串口（如 ttyS*）':'Include on-board / system ports (e.g. ttyS*)',
     /* 知识库界面（不含题目正文） */
     '📚 知识库问答':'📚 Knowledge Base Quiz','离线题库':'Offline Question Bank','数据来自':'Data from ','数据来自：':'Data from: ',
     '分类：':'Category: ','💡 提示（5分）':'💡 Hint (5 pts)','↻ 重新开始':'↻ Restart',
@@ -2609,9 +2794,8 @@
     '切换主题（全局）':'Switch Theme (Global)','标签页样式':'Tab Style',
     '浏览器':'Browser','卡片':'Card','胶囊':'Pill','下划线':'Underline',
     '切换顶部标签的外观，选中后立即生效并自动保存，刷新后保留。':'Change the appearance of the top tabs; takes effect immediately and is saved automatically.',
-    '编辑区 / 输出区布局':'Editor / Output Layout','上下 / 左右分区、拖拽分隔条调整，代码与布局自动保存':'Top/bottom or left/right split, drag the divider to resize; code and layout auto-saved',
     '拖动分隔条调整布局，双击重置比例':'Drag the divider to resize; double-click to reset',
-    '切换分区 ·':'Switch layout ·','（全局有效）':' (global)','（仅在 mpy 标签页有效）':' (mpy tab only)',
+    '切换分区 ·':'Switch layout ·','（全局有效）':' (global)',
     '快捷键':'Shortcuts','REPL 历史 ·':'REPL History ·',
     '保留 REPL 历史命令数量':'Number of REPL history commands to keep',
     '可回溯的命令条数，刷新或重新载入后不丢失。范围':'Number of commands recallable; persists across reloads. Range ',
@@ -2965,7 +3149,57 @@
     '青玉':'Jade','军旗':'Army','水墨':'Ink','霓虹':'Neon','皇室':'Royal','酒红':'Wine',
     '黑金':'Black Gold','青铜':'Bronze','水晶':'Crystal','深海蓝':'Deep Blue',
     /* 生命游戏经典布局：英文界面只保留英文名 */
-    '滑翔机 Glider':'Glider','轻型飞船 LWSS':'LWSS','中型飞船 MWSS':'MWSS','重型飞船 HWSS':'HWSS','方块 Block':'Block','蜂巢 Beehive':'Beehive','面包 Loaf':'Loaf','小船 Boat':'Boat','浴缸 Tub':'Tub','轮船 Ship':'Ship','独木舟 Canoe':'Canoe','吃手 Eater':'Eater','池塘 Pond':'Pond','驳船 Barge':'Barge','长船 Long boat':'Long boat','长驳船 Long barge':'Long barge','航空母舰 Aircraft carrier':'Aircraft carrier','帽子 Hat':'Hat','芒果 Mango':'Mango','蛇 Snake':'Snake','信号灯 Blinker':'Blinker','蟾蜍 Toad':'Toad','信标 Beacon':'Beacon','交通灯 Traffic light':'Traffic light','时钟 Clock':'Clock','八字 Figure eight':'Figure eight','双极 Bipole':'Bipole','火花线圈 Spark coil':'Spark coil','大开关 Great on-off':'Great on-off','模具 Mold':'Mold','脉冲星 Pulsar':'Pulsar','十五格 Pentadecathlon':'Pentadecathlon','R-五连体 R-pentomino':'R-pentomino','橡果 Acorn':'Acorn','顽固分子 Diehard':'Diehard','兔子 Rabbits':'Rabbits','双滑翔机 Twin glider':'Twin glider','三滑翔机 Triple glider':'Triple glider','滑翔机编队 Glider fleet':'Glider fleet','双排方阵 Double row':'Double row','折线阵 Zigzag':'Zigzag','船锚 Anchor':'Anchor','高斯帕滑翔机枪 Gosper Gun':'Gosper Gun',
+    '滑翔机 Glider':'Glider','轻型飞船 LWSS':'LWSS','中型飞船 MWSS':'MWSS','重型飞船 HWSS':'HWSS','方块 Block':'Block','蜂巢 Beehive':'Beehive','面包 Loaf':'Loaf','小船 Boat':'Boat','浴缸 Tub':'Tub','轮船 Ship':'Ship','独木舟 Canoe':'Canoe','吃手 Eater':'Eater','池塘 Pond':'Pond','驳船 Barge':'Barge','长船 Long boat':'Long boat','长驳船 Long barge':'Long barge','航空母舰 Aircraft carrier':'Aircraft carrier','帽子 Hat':'Hat','芒果 Mango':'Mango','蛇 Snake':'Snake','信号灯 Blinker':'Blinker','蟾蜍 Toad':'Toad','信标 Beacon':'Beacon','交通灯 Traffic light':'Traffic light','时钟 Clock':'Clock','八字 Figure eight':'Figure eight','双极 Bipole':'Bipole','火花线圈 Spark coil':'Spark coil','大开关 Great on-off':'Great on-off','模具 Mold':'Mold','脉冲星 Pulsar':'Pulsar','十五格 Pentadecathlon':'Pentadecathlon','R-五连体 R-pentomino':'R-pentomino','橡果 Acorn':'Acorn','顽固分子 Diehard':'Diehard','兔子 Rabbits':'Rabbits','双滑翔机 Twin glider':'Twin glider','三滑翔机 Triple glider':'Triple glider',    '滑翔机编队 Glider fleet':'Glider fleet','双排方阵 Double row':'Double row','折线阵 Zigzag':'Zigzag','船锚 Anchor':'Anchor','高斯帕滑翔机枪 Gosper Gun':'Gosper Gun',
+    /* ---- 工具箱「文字 / string」子页 ---- */
+    'JSON 格式化 / 校验 / 压缩':'JSON beautify / validate / minify',
+    '正则表达式测试':'Regex tester',
+    '大小写 / 编码转换':'Case / encoding converter',
+    '文本批处理：统计 / 去重 / 排序 / 行号':'Text batch: count / dedupe / sort / line numbers',
+    'UUID / 随机密码生成':'UUID / random password generator',
+    '文字':'Text','粘贴 JSON 文本，一键美化（缩进高亮）、压缩为单行，或对语法做校验并定位出错位置。所有处理都在浏览器本地完成。':'Paste JSON to beautify (indented & highlighted), minify to one line, or validate with error location. All done locally in the browser.',
+    '输入 JSON':'Input JSON','美化':'Beautify','压缩':'Minify','验证格式':'Validate','缩进空格数':'Indent spaces',
+    '缩进 2 格':'2 spaces','缩进 4 格':'4 spaces','缩进 Tab':'Tab indent',
+    '输入正则与测试文本，实时高亮所有匹配及分组；可从常用模板快速填入表达式。支持 flags（g / i / m / s / u）。':'Enter a regex and test text to highlight all matches and groups live; quick-fill from common templates. Supports flags (g/i/m/s/u).',
+    '正则表达式':'Regex pattern','标志 flags':'Flags','常用模板':'Common templates','测试文本':'Test text','匹配结果':'Matches',
+    '批量转换文本大小写与命名风格，或在 Base64 / URL / HEX / Unicode 转义之间互转。编码按 UTF-8 处理，支持中文。':'Convert text case and naming style in bulk, or convert between Base64 / URL / HEX / Unicode escapes. Encodings use UTF-8 and support Chinese.',
+    '输入文本':'Input text','大小写 / 命名风格':'Case / naming style','转大写':'To UPPERCASE','转小写':'To lowercase','首字母大写':'Title Case','驼峰 camel':'camelCase','蛇形 snake':'snake_case','中划线 kebab':'kebab-case',
+    '编码转换':'Encoding','Base64 编码':'Base64 encode','Base64 解码':'Base64 decode','URL 编码':'URL encode','URL 解码':'URL decode','HEX 编码':'HEX encode','HEX 解码':'HEX decode','Unicode 转义':'Unicode escape','Unicode 反转义':'Unicode unescape',
+    '按行处理文本：统计字符 / 单词 / 行数，去除重复行（保留首次顺序）、升序或降序排序、添加或移除行号。':'Process text line by line: count characters / words / lines, remove duplicates (keep first order), sort ascending or descending, add or remove line numbers.',
+    '输入文本（每行一条）':'Input text (one item per line)','去重':'Remove duplicates','升序排序':'Sort ascending','降序排序':'Sort descending','添加行号':'Add line numbers','移除行号':'Remove line numbers','反转顺序':'Reverse order',
+    '字符':'Chars','单词':'Words','行数':'Lines','非空行':'Non-empty lines',
+    '使用浏览器加密级随机数生成 UUID v4 或随机密码；可一次生成多个并指定密码长度与字符集合。':'Generate UUID v4 or random passwords with cryptographic RNG; produce several at once and set length and character sets.',
+    '生成数量':'Count','生成 UUID':'Generate UUID','随机密码':'Random password','小写':'lowercase','大写':'Uppercase','数字':'Digits','符号':'Symbols','生成密码':'Generate password',
+    '共匹配':'Total matches','处':'groups','无匹配':'No match','正则错误':'Regex error','JSON 有效':'Valid JSON','JSON 无效':'Invalid JSON','位置':'at position',
+    /* ---- 合并布局新增 ---- */
+    '功能':'Function','输入时自动匹配，无需额外操作':'Auto-match as you type, no extra action needed',
+    '文本批处理':'Text batch',
+    /* ---- v4 文字工具扩展 ---- */
+    '输入文本（每行一条）':'Input text (one per line)','Cron 表达式':'Cron expression',
+    '类型语言':'Type language','转类型定义':'To type definition','执行处理':'Run',
+    '解析表达式':'Parse expression','生成表达式':'Generate expression','随机生成':'Generate random',
+    '输入 JSON':'Input JSON','粘贴 JSON 文本，一键美化（缩进高亮）、压缩为单行、校验并定位错误，或生成 TypeScript / Go / Python / Kotlin 类型声明；也可随机生成测试数据。所有处理都在浏览器本地完成。':'Paste JSON to beautify (indented + highlight), minify, validate with error location, or generate TypeScript / Go / Python / Kotlin type declarations; or generate random test data. All done locally in the browser.',
+    '按行批量处理文本：中英文排版、全角半角、清理、查找替换、提取匹配行、结构化提取、截取拼接、词频统计、字符串转义等。先在下方选择子功能。':'Batch process text line by line: CN/EN typography, full/half-width, cleanup, find & replace, extract matching lines, structured extraction, slice & join, word frequency, string escaping. Choose a sub-function below first.',
+    '解析 Cron 表达式为可读说明，或按分钟 / 小时 / 日期 / 月份 / 星期可视化生成表达式。支持 5 段标准格式。':'Parse a Cron expression into readable text, or build one visually from minute / hour / day / month / weekday. Supports the standard 5-field format.',
+    '常用示例':'Common examples','选择示例后自动填入各字段':'Choose an example to fill in all fields',
+    '— 选择示例 —':'— Choose an example —','每 5 分钟':'Every 5 minutes','每小时整点':'Hourly on the hour',
+    '每天 8:30':'Daily at 8:30','工作日 9:00':'Weekdays at 9:00','每天 8:00 和 12:00':'Daily at 8:00 and 12:00',
+    '每天零点':'Daily at midnight','每周日零点':'Every Sunday at midnight','每月 1 号零点':'Midnight on the 1st of each month',
+    '每年 1 月 1 日零点':'Midnight on January 1','工作日 9-18 点每 15 分钟':'Every 15 minutes, 9:00-18:00 on weekdays',
+    '子功能':'Sub-function','补零位数':'Pad width','分隔符':'Separator','目标':'Target',
+    '中英文加空格':'Space between CN/EN','半角标点转全角':'Half to full punctuation','折叠重复标点':'Fold repeated punctuation',
+    '空格数':'Spaces','去空行':'Remove blank lines','去行首缩进':'Trim leading indent','Tab 转空格':'Tab to spaces','多个空格合一':'Collapse spaces','去除 HTML 标签':'Strip HTML tags',
+    '规则（查找|||替换，每行一条）':'Rules (find|||replace, one per line)','使用正则 / $1 分组':'Use regex / $1 groups',
+    '关键词 / 正则':'Keyword / regex','模式':'Mode','包含关键词':'Containing','不包含关键词':'Not containing','使用正则':'Use regex',
+    '提取类型':'Types','手机号':'Phone','邮箱':'Email','网址':'URL','日期':'Date','金额':'Money','IP':'IP','身份证号':'ID card',
+    '方式':'Mode','保留前 N 字符':'Keep first N','保留后 N 字符':'Keep last N','删除前 N 字符':'Drop first N','提取两字符之间':'Between chars',
+    '字符数 N':'Count N','起止符号（如 []）':'Delimiters (e.g. [])','统计单位':'Unit','单词':'Words','字符':'Chars','显示前 N':'Top N',
+    '语言':'Language','方向':'Direction','转义':'Escape','反转义':'Unescape',
+    '中英文混排排版':'CN/EN typography','转全角':'To full-width','转半角':'To half-width','文本清理':'Clean text',
+    '批量查找替换':'Find and replace','提取匹配行':'Extract matching lines','结构化提取':'Structured extract',
+    '文本截取与拼接':'Slice and join','词频统计':'Word frequency','字符串转义 / 反转义':'String escape / unescape',
+    '去重':'Remove duplicates','升序排序':'Sort ascending','降序排序':'Sort descending','反转顺序':'Reverse order','添加行号':'Add line numbers','移除行号':'Remove line numbers',
+    '已应用 ':'Applied ',' 条规则，共替换 ':' rules, ',' 处':' replacements','提取 ':'Extracted ',' 行':' lines',
+    'Minute':'Minute','星期':'Weekday',
   };
 
   /* 危险短词：仅用于精确匹配，不参与子串替换（避免破坏长句） */
@@ -2976,6 +3210,7 @@
     '输入':'Input','输出':'Output','暂停':'Pause','继续':'Resume','提示':'Hint','演示':'Demo',
     '悔棋':'Undo','重开':'Restart','认输':'Resign','清零':'Clear','关闭':'Close','删除':'Delete',
     '复制':'Copy','清空':'Clear','取消':'Cancel','确定':'OK','重试':'Retry','返回':'Back',
+    '固件':'Firmware','开发板':'Board','端口':'Port','堆内存':'Heap','存储':'Storage','未知':'Unknown',
     '退出':'Exit','文件':'File','名称：':'Name: ','大小：':'Size: ','等级':'Level','得分':'Score',
     '步':'steps','随机':'Random','困难':'Hard','普通':'Normal','大师':'Master','无尽':'Endless',
     '简单':'Easy','胜利':'Victory','失败':'Defeat','平局':'Draw','黑方':'Black','白方':'White',
@@ -3211,7 +3446,6 @@
 <header class="topbar">
   <div class="brand">
     <div class="brand-main" id="brandMain">
-      <div class="logo">py</div>
       <img class="brand-icon" id="brandIcon" alt="MicroPython" width="24" height="24">
       <h1>MicroPython Playground</h1>
     </div>
@@ -3226,7 +3460,7 @@
   <div class="status-actions" id="statusActions">
     <button class="btn btn-icon" id="updateBtn" title="检查 MicroPython 内核是否有新版本" aria-label="检查更新">
       <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>
+        <path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 5.7 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 12v5"/><path d="m10 15 2 2 2-2"/>
       </svg>
       <span class="sr-only" id="updateBtnLabel">检查更新</span>
       <span class="update-dot" id="updateDot" hidden></span>
@@ -3293,9 +3527,8 @@
     </div>
     <span class="act-divider" aria-hidden="true"></span>
     <!-- 操作组：内核与运行控制，全部为同尺寸按钮，仅「运行」用强调色 -->
+    <!-- 重置内核 / 清空输出 已移至 REPL 状态栏，改为图标按钮 -->
     <div class="act-group">
-      <button class="btn" id="resetBtn" data-tip="重建内核（清空全部 Python 状态）">重置内核</button>
-      <button class="btn" id="clearBtn" data-tip="清空输出区">清空输出</button>
       <button class="btn" id="stopBtn" disabled data-tip="中断当前运行（Ctrl-C）">停止</button>
       <button class="btn btn-primary btn-run" id="runBtn" disabled data-tip="运行当前代码（Ctrl/⌘ + Enter）" aria-label="运行">
         <svg class="ico" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
@@ -3330,6 +3563,15 @@
     </div>
     <div class="file-list" id="fileList">
       <div class="file-empty">加载中…</div>
+    </div>
+    <div class="file-sysinfo" id="fileSysInfo" aria-label="内核与存储信息">
+      <div class="fsi-row"><span class="fsi-k" data-i18n="固件">固件</span><span class="fsi-v" id="fsiFirmware">—</span></div>
+      <div class="fsi-row"><span class="fsi-k" data-i18n="开发板">开发板</span><span class="fsi-v" id="fsiBoard">—</span></div>
+      <div class="fsi-row"><span class="fsi-k" data-i18n="端口">端口</span><span class="fsi-v" id="fsiPort">—</span></div>
+      <div class="fsi-row"><span class="fsi-k" data-i18n="堆内存">堆内存</span><span class="fsi-v" id="fsiHeap">—</span></div>
+      <div class="fsi-row"><span class="fsi-k" data-i18n="存储">存储</span><span class="fsi-v" id="fsiStorage">—</span></div>
+      <div class="fsi-bar" id="fsiBar" title=""><span class="fsi-bar-fill" id="fsiBarFill"></span></div>
+      <div class="fsi-foot" id="fsiFoot">wasm</div>
     </div>
   </aside>
 
@@ -3414,8 +3656,18 @@
 
     <section class="pane term-pane">
       <div class="pane-head">
-        <span class="tag">REPL</span>
-        <span class="meta" id="termMeta">stdout / stderr</span>
+        <span class="head-file">
+          <span class="tag">REPL</span>
+          <span class="meta" id="termMeta">stdout / stderr</span>
+        </span>
+        <span class="editor-tools">
+          <button class="btn btn-mini" id="resetBtn" data-tip="重建内核（清空全部 Python 状态）" aria-label="重置内核">
+            <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
+          </button>
+          <button class="btn btn-mini" id="clearBtn" data-tip="清空输出区" aria-label="清空输出">
+            <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>
+          </button>
+        </span>
       </div>
       <div class="term notranslate" id="term" translate="no" lang="en">
         <div id="out" class="notranslate" translate="no"></div>
@@ -3522,7 +3774,7 @@
  * 版本历史不在页面里维护（纯注释、无代码引用，只会让单文件越来越大），
  * 逐版本明细见仓库根目录 change.log 的「版本索引」与末尾附录。
  * build 号始终持续累加，前两位变化时不回零。 */
-const APP_VERSION = '2.18.220';
+const APP_VERSION = '2.20.236';
 
 
 /* 本地内核文件（放在本页面同目录的 js/ 下）：
@@ -3918,12 +4170,13 @@ function __fsList(mp, dir) {
     for (const name of names) {
       if (name === '.' || name === '..') continue;
       const p = (dir === '/' ? '' : dir) + '/' + name;
-      let isDir = false;
+      let isDir = false, size = 0;
       try {
         const st = FS.stat(p);
         try { isDir = !!FS.isDir(st.mode); } catch (_) { isDir = !!(st.mode & 0x4000); }
+        size = st.size || 0;
       } catch (_) {}
-      out.push({ name, path: p, isDir });
+      out.push({ name, path: p, isDir, size });
     }
     out.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : (a.isDir ? -1 : 1)));
   } catch (_) {}
@@ -4333,6 +4586,84 @@ const REPL_HELPER_SRC = [
   '    if not __s:',
   '        __s = str(getattr(sys, "version", ""))',
   '    print("\\x1e" + __s)',
+  '',
+  '# 系统信息：文件面板底部信息框用（版本 / 开发板 / 端口 / 堆 / 存储）',
+  'def __sysinfo(__only=None):',
+  '    import sys, gc',
+  '    try:',
+  '        import os',
+  '    except Exception:',
+  '        os = None',
+  '    # 固件版本：优先 sys.version 里的 "MicroPython vX.Y.Z"；缺失时用 sys.implementation.version 构造',
+  '    __sv = str(getattr(sys, "version", ""))',
+  '    __im = getattr(sys, "implementation", None)',
+  '    __iv = ""',
+  '    __mach = ""',
+  '    if __im is not None:',
+  '        try:',
+  '            __iv = ".".join(str(n) for n in __im.version[:3])',
+  '        except Exception:',
+  '            pass',
+  '        try:',
+  '            __mach = str(getattr(__im, "_machine", ""))',
+  '        except Exception:',
+  '            pass',
+  '    if "MicroPython" in __sv:',
+  '        __fw = __sv',
+  '    elif __iv and str(getattr(__im, "name", "")).lower() == "micropython":',
+  '        __fw = "MicroPython v" + __iv',
+  '    else:',
+  '        __fw = __sv or ("Python " + __iv)',
+  '    print("\\x1eVER=" + __fw)',
+  '    if __mach:',
+  '        print("\\x1eMACH=" + __mach)',
+  '    # 端口兜底：用 sys.platform（开发板常为 "pyboard"/"esp32" 等）',
+  '    print("\\x1ePLATFORM=" + str(getattr(sys, "platform", "")))',
+  '    try:',
+  '        u = os.uname()',
+  '        print("\\x1eBOARD=" + str(getattr(u, "machine", getattr(u, "nodename", ""))))',
+  '    except Exception:',
+  '        print("\\x1eBOARD=" + (__mach or "WebAssembly"))',
+  '    try:',
+  '        print("\\x1eHEAP=" + str(gc.mem_free()) + "," + str(gc.mem_alloc()))',
+  '    except Exception:',
+  '        print("\\x1eHEAP=-1,-1")',
+  '    # 磁盘：os.statvfs 元组 (bsize, frsize, blocks, bfree, ...) → 总量=frsize*blocks、剩余=frsize*bfree',
+  '    # 首次调用（__only=None）同时探测 / 与 /flash（STM32 在 /flash、ESP32 在 /），取总量较大者；',
+  '    # 之后每次切换目录都会传入当前目录路径，只统计该路径所在挂载点（不同目录可能挂不同设备）。',
+  '    # 单路径探测失败时回退到两个根挂载点；全部失败输出 -1,-1（前端显示 -）',
+  '    if __only:',
+  '        __paths = (__only, "/", "/flash")',
+  '    else:',
+  '        __paths = ("/", "/flash")',
+  '    __stor = None',
+  '    for __p in __paths:',
+  '        try:',
+  '            os.stat(__p)',
+  '        except:',
+  '            continue',
+  '        try:',
+  '            __v = os.statvfs(__p)',
+  '            __bs = __v[0]',
+  '            __fr = __v[1] if len(__v) > 1 else 0',
+  '            __unit = __fr if __fr and __fr > 0 else (__bs if __bs and __bs > 0 else 1)',
+  '            __bfree = __v[3]',
+  '            if __bfree <= 0 and len(__v) > 4 and __v[4] > 0:',
+  '                __bfree = __v[4]',
+  '            __total = __unit * __v[2]',
+  '            __free = __unit * __bfree',
+  '            if __total > 0:',
+  '                if __only and __p == __only:',
+  '                    __stor = (__total, __free)',
+  '                    break',
+  '                if __stor is None or __total > __stor[0]:',
+  '                    __stor = (__total, __free)',
+  '        except:',
+  '            pass',
+  '    if __stor is None:',
+  '        print("\\x1eSTOR=-1,-1")',
+  '    else:',
+  '        print("\\x1eSTOR=" + str(__stor[0]) + "," + str(__stor[1]))',
   '',
   '# 把用户目录 /flash 与 /lib 加入 sys.path（幂等，内核启动后自动执行）',
   'try:',
@@ -4906,7 +5237,9 @@ async function boot() {
   replEl.disabled = false;
   stopBtn.disabled = false;
   termMeta().textContent = 'microPython' + kernelSourceLabel();
-  refreshVersion();
+  // 版本与系统信息共用全局 captureSink，必须串行执行，避免并发互相覆盖导致采集失败
+  await refreshVersion();
+  await refreshSysInfo();   // 文件面板底部：内核 / 存储信息框
 
   // CDN 回退成功时，提示用户保存到本地（仅提示一次）
   if (assetSource === 'cdn' && !cdnPromptShown) {
@@ -4982,6 +5315,57 @@ let serialPasteMode = false;    // 开发板处于友好 REPL 的粘贴模式（
 let serialSwallow = false;      // raw 事务中：吞掉终端输出，改收进 serialRx
 let serialRx = '';              // raw 事务接收缓冲
 let serialTermTail = '';        // 普通 REPL 行缓冲
+/* REPL 启动横幅：连接/软复位时抓取标准开机横幅，格式：
+ *   "MicroPython vX.Y.Z on DATE; <BOARD> with <PORT>"
+ * 例：MicroPython v1.24.0-preview.407... on 2024-10-10; PYB Nano V2 with STM32F411CE
+ * 优先取固件版本、开发板（with 前）、端口（with 后）；自动运行 main.py 的板子可能
+ * 没有横幅，此时分别回退到 sys.implementation / sys.platform。 */
+let replBootBanner = '';        // 完整横幅首行
+let replBootFw = '';            // "MicroPython vX.Y.Z..."
+let replBootBoard = '';         // 分号后、with 前的开发板名
+let replBootPort = '';          // with 后的端口/芯片描述
+function captureReplBanner(text) {
+  const s = String(text || '').trim();
+  if (!/^MicroPython\s+v[0-9]/i.test(s)) return;
+  replBootBanner = s;
+  const m = s.match(/MicroPython\s+v[0-9][^\s;]*/i);
+  if (m) replBootFw = m[0];
+  const p = s.indexOf(';');
+  if (p < 0) return;
+  const tail = s.slice(p + 1).trim();        // 例：PYB Nano V2 with STM32F411CE
+  const w = tail.search(/\bwith\b/i);
+  if (w >= 0) {
+    replBootBoard = tail.slice(0, w).trim();
+    replBootPort = tail.slice(w + 4).trim();
+  } else {
+    replBootBoard = tail;
+    replBootPort = '';
+  }
+}
+/* 启动横幅可能在 raw REPL 事务期间被吞进 serialRx，且常分片到达，
+ * 因此直接在读流层对每批数据做滚动扫描（不依赖是否转发到终端）。 */
+let serialBannerScan = '';
+let replBannerFound = false;
+function scanReplBannerChunk(text) {
+  if (replBannerFound) return;
+  serialBannerScan += String(text || '');
+  // 必须等到整行结束（\r 或 \n）才解析，避免分片到达时抓到半截横幅
+  if (!/[\r\n]/.test(serialBannerScan)) {
+    if (serialBannerScan.length > 2000) serialBannerScan = serialBannerScan.slice(-400);
+    return;
+  }
+  const m = serialBannerScan.match(/MicroPython\s+v[0-9][^\r\n>]*/i);
+  // 完整横幅应含分号（... on DATE; BOARD with PORT），避免把分片截断的半行当成横幅
+  if (m && m[0].indexOf(';') > 0) {
+    captureReplBanner(m[0]);
+    replBannerFound = true;
+  }
+  serialBannerScan = '';
+}
+function resetReplBanner() {
+  replBootBanner = ''; replBootFw = ''; replBootBoard = ''; replBootPort = '';
+  serialBannerScan = ''; replBannerFound = false;
+}
 /* 连接前的本地 wasm 内核快照：只在此刻采集，断开/失败时无条件恢复。
  * 不随单次事务清空，避免读流断开与连接失败并发时互相清掉快照而卡在「已连接」。 */
 let serialLocalKernel = null, serialLocalMode = null, serialLocalCwd = null;
@@ -5027,7 +5411,7 @@ function serialCleanBanner(line) {
   // 完整的启动横幅行予以保留显示——用户希望看到开发板启动输出信息。
   // 只过滤「孤立的残片」：CH340 把横幅拆成多批到达时，前一段已被 raw 事务吞掉，
   // 剩下的可能只有 information. / for more information.，或与 >>> 提示符粘连。
-  if (/^MicroPython\s+v/i.test(t)) return s;
+  if (/^MicroPython\s+v/i.test(t)) { captureReplBanner(s); return s; }
   if (/^Type\s*["']?help\(\)["']?\s+for\s+more\s+information\.?$/i.test(t)) return s;
   if (/^raw REPL; CTRL-B to exit/i.test(t)) return '';
   // 提示符前后粘连的孤立残片：去掉残片，保留提示符本身
@@ -5073,6 +5457,7 @@ async function serialOpenStreams() {
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
+        scanReplBannerChunk(value);   // 启动横幅可能在 raw 事务期间被吞入，按批扫描兜底
         if (serialSwallow) serialRx += value;
         else serialFeedTerminal(value);
       }
@@ -5145,11 +5530,58 @@ async function serialExitRaw() {
   try { await serialWrite('\x02'); await serialSleep(20); } catch (_) {}
   serialSwallow = false; serialRx = '';
 }
+/* 分片写入：STM32 的 USB-CDC / UART 接收缓冲很小，一次性写入几 KB 脚本时开发板来不及消费
+ * 会丢字符，脚本被截断编译失败 → helper 函数全丢（TAB 补全无响应、系统信息取不到）。
+ * 这里按行分批（≤ maxChars）写出，批间让出事件循环；小块仍走单次写入保证速度。 */
+async function serialWriteChunked(text, maxChars = 120, gap = 2) {
+  const s = String(text);
+  if (s.length <= 240) return serialWrite(s);
+  const parts = s.split('\n');
+  let buf = '';
+  const flush = async () => {
+    if (!buf) return;
+    await serialWrite(buf);
+    buf = '';
+    if (gap) await serialSleep(gap);
+  };
+  for (let i = 0; i < parts.length; i++) {
+    let piece = parts[i] + (i < parts.length - 1 ? '\n' : '');
+    while (piece.length > maxChars) {
+      await flush();
+      // 按码点切分，避免把多字节字符劈成两半（串口按 UTF-8 传输）
+      const cut = Array.from(piece).slice(0, maxChars).join('');
+      await serialWrite(cut);
+      if (gap) await serialSleep(gap);
+      piece = piece.slice(cut.length);
+    }
+    if (buf && buf.length + piece.length > maxChars) await flush();
+    buf += piece;
+  }
+  await flush();
+}
+/* 读 stderr 结束符 \x04：正常情况它在 stdout 的 \x04 之后紧接着到达；
+ * 但个别板子（STM32）在程序结束时会少发/晚发这个 \x04，若一直等会把调用方永久挂在
+ * 「运行中」并把串口事务锁死（后续 TAB 补全、系统信息全部无响应）。故设一段宽限，
+ * 超时或看到 raw REPL 提示符 '>' 就按已收到内容收尾。 */
+async function serialReadErrTail(grace) {
+  const end = Date.now() + (grace || 900);
+  for (;;) {
+    const i = serialRx.indexOf('\x04');
+    if (i >= 0) { const s = serialRx.slice(0, i); serialRx = serialRx.slice(i + 1); return s; }
+    const t = serialRx.replace(/[\r\n]+$/, '');
+    if (t.endsWith('>')) { const s = t.slice(0, -1); serialRx = ''; return s; }
+    if (Date.now() >= end || !serialConnected) break;
+    await serialSleep(5);
+  }
+  const s = serialRx;
+  serialRx = '';
+  return s;
+}
 /* 每次执行自包含：写命令 + Ctrl-D，读 OK / stdout\x04 / stderr\x04 / 末尾就绪符 '>'。
  * 不再依赖"上一次执行留下的 >"，避免首次进入 raw REPL 时因就绪符被 banner 吞掉而整体错位。 */
 async function serialExec(cmd, timeout = 12000) {
   serialRx = '';
-  await serialWrite(cmd);
+  await serialWriteChunked(cmd);
   await serialWrite('\x04');
   // 等待 raw REPL 的 OK 状态标记；容忍 Ctrl-C/Ctrl-A 延迟响应混进来的 \r\n / >>> 前导噪声。
   // raw REPL 每次执行都固定以 "OK" 开头，故首次出现的 OK 即为状态标记。
@@ -5164,10 +5596,47 @@ async function serialExec(cmd, timeout = 12000) {
   if (k < 0) throw new Error('RAW 执行失败：未收到 OK');
   serialRx = serialRx.slice(k + 2);
   const out = await serialReadUntil('\x04', timeout);
-  const err = await serialReadUntil('\x04', timeout);
+  const err = await serialReadErrTail(Math.min(timeout === Infinity ? 1200 : timeout, 1200));
   // 不等待尾部 '>' 就绪符：两个 \x04 读齐即表示本次执行已结束、开发板已就绪。
   // 残留的 '>' 会在下一次 serialExec 开头 serialRx='' 时清掉，省去原先最多 2 秒的空等。
-  return { stdout: out.slice(0, -1), stderr: err.slice(0, -1) };
+  return { stdout: out.slice(0, -1), stderr: err };
+}
+/* 单次注入：按 maxChars/gap 分片写 helper，返回 stderr（空串表示成功）。 */
+async function serialInjectOnce(maxChars, gap, timeout) {
+  serialRx = '';
+  await serialWriteChunked(REPL_HELPER_SRC, maxChars, gap);
+  await serialWrite('\x04');
+  const end = Date.now() + timeout;
+  let k = -1;
+  while (Date.now() < end) {
+    k = serialRx.indexOf('OK');
+    if (k >= 0) break;
+    if (!serialConnected) throw new Error('开发板已断开连接');
+    await serialSleep(5);
+  }
+  if (k < 0) throw new Error('RAW 执行失败：未收到 OK');
+  serialRx = serialRx.slice(k + 2);
+  await serialReadUntil('\x04', timeout);
+  const err = await serialReadErrTail(1200);
+  return err.trim();
+}
+/* 注入 REPL helper（__repl_eval / __repl_names / __repl_attrs / __sysinfo …）。
+ * 分片发送后校验 stderr：编译/语法错误（STM32 丢字符的典型症状）会降速重试一次，
+ * 仍失败则把原因打到终端，便于定位而不是静默失效。 */
+async function serialInjectHelper(quiet) {
+  let last = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const err = await serialInjectOnce(attempt === 0 ? 120 : 48, attempt === 0 ? 2 : 8, 15000);
+      if (!err) return true;
+      last = err.split('\n').filter(Boolean).pop() || err;
+    } catch (e) {
+      last = (e && e.message) || String(e);
+    }
+    await serialSleep(120);
+  }
+  if (!quiet && last) sysLine('开发板 helper 注入失败：' + last, 'err');
+  return false;
 }
 /* 流式执行用户程序：与 serialExec 同为 raw REPL 事务，但在等待 stdout 结束符 \x04 的
  * 过程中，把已到达的输出按整行实时刷到终端。这样 while 1: print(...) 这类无限循环
@@ -5175,15 +5644,19 @@ async function serialExec(cmd, timeout = 12000) {
  * 只有程序终止才一次性 emit，导致「运行后无任何输出」，而粘贴到友好 REPL 却能逐行显示）。 */
 async function serialExecStream(cmd, timeout = 12000) {
   serialRx = '';
-  await serialWrite(cmd);
+  await serialWriteChunked(cmd);
   await serialWrite('\x04');
-  // 等待 raw REPL 的 OK 状态标记（程序执行前的就绪信号）
-  const end = Date.now() + (timeout || 12000);
+  // 等待 raw REPL 的 OK 状态标记（程序执行前的就绪信号）。
+  // 运行用户程序时 timeout 为 Infinity，但 OK 是在编译前就发出的，正常几十毫秒内必到；
+  // 若一直等不到（例如发送的字节被开发板丢弃、\x04 没被识别），这里必须有个上界，
+  // 否则运行状态会永远卡在「运行中」、串口事务锁也随之死锁（后续补全/系统信息全无响应）。
+  const okWait = timeout === Infinity ? 10000 : Math.min(timeout, 10000);
+  const end = Date.now() + okWait;
   let k = -1;
   while (Date.now() < end) {
     k = serialRx.indexOf('OK');
     if (k >= 0) break;
-    if (timeout === Infinity && !serialConnected) throw new Error('开发板已断开连接');
+    if (!serialConnected) throw new Error('开发板已断开连接');
     await serialSleep(5);
   }
   if (k < 0) throw new Error('RAW 执行失败：未收到 OK');
@@ -5191,6 +5664,7 @@ async function serialExecStream(cmd, timeout = 12000) {
 
   // 逐行流式输出 stdout，直到 stdout 结束符 \x04；按行缓冲以兼容分片到达的数据。
   const pushLine = (ln) => { if (captureSink) captureSink.push(ln); else writeLine(ln, 'out'); };
+  const runEnd = Date.now() + (timeout || 12000);   // stdout 阶段的时间上界（Infinity 则不限）
   let stdout = '';
   let lineBuf = '';
   let stdoutDone = false;
@@ -5216,12 +5690,14 @@ async function serialExecStream(cmd, timeout = 12000) {
     }
     if (stdoutDone) break;
     if (timeout === Infinity && !serialConnected) throw new Error('开发板已断开连接');
-    if (Date.now() > end) throw new Error('读取开发板响应超时');
+    if (Date.now() > runEnd) throw new Error('读取开发板响应超时');
     await serialSleep(5);
   }
   if (lineBuf) pushLine(lineBuf);   // 结尾无换行的残余
-  const err = await serialReadUntil('\x04', timeout);
-  return { stdout, stderr: err.slice(0, -1) };
+  // stderr 收尾同样设宽限：个别板子（STM32）程序结束后可能不发第二个 \x04，
+  // 若无限等待会让运行状态永远停在「运行中」，并把串口事务锁死。
+  const err = await serialReadErrTail(timeout === Infinity ? 1500 : Math.min(timeout, 1500));
+  return { stdout, stderr: err };
 }
 /* 仅获取串口互斥锁、不进入 raw REPL（友好 REPL 下的 Ctrl-D 软复位等场景用）。 */
 function serialWithLock(fn) {
@@ -5285,13 +5761,18 @@ async function serialSoftReset() {
       serialSwallow = false;
       return b;
     });
-    if (boot) writeRaw(boot.replace(/\r/g, ''), 'out');   // 显示开发板启动输出
+    if (boot) {
+      const plain = boot.replace(/\r/g, '');
+      writeRaw(plain, 'out');   // 显示开发板启动输出
+      plain.split(/\n/).forEach(captureReplBanner);  // 软复位的横幅不走 serialCleanBanner，单独抓取
+    }
     // 软复位后 helper 定义丢失：一次 raw 会话内重新注入 + 版本 + 文件列表
     await serialBatch(async () => {
-      await serialExec(REPL_HELPER_SRC, 15000);
+      await serialInjectHelper();
       versionFetched = false;
       await refreshVersion();
       await renderFileList();
+      await refreshSysInfo();
     });
     sysLine('↻ 开发板已软复位（Ctrl-D），串口连接保持。', 'sys');
   } catch (err) {
@@ -5479,18 +5960,313 @@ function updateSerialBtn() {
   if (connected && statusText) statusText.textContent = serialConnectedStatus();
   updateFileEnvIcon();
 }
+/* 常见 USB 转串口芯片（VID:PID → 名称），用于在选择框中给出更直观的端口名称 */
+const SERIAL_USB_CHIPS = {
+  '1A86:7523': 'CH340', '1A86:7522': 'CH340K', '1A86:5523': 'CH341',
+  '1A86:55D3': 'CH343', '1A86:55D4': 'CH9102', '1A86:8040': 'CH341',
+  '10C4:EA60': 'CP210x', '10C4:EA70': 'CP2105', '10C4:EA71': 'CP2108',
+  '0403:6001': 'FT232', '0403:6010': 'FT2232', '0403:6011': 'FT4232', '0403:6015': 'FT231X',
+  '303A:0002': 'ESP32-S2 USB', '303A:1001': 'ESP32-S3 USB', '303A:4001': 'ESP32 USB',
+  '2E8A:0005': 'RP2040 USB', '2E8A:000A': 'Pico USB',
+  '2341:0001': 'Arduino', '2341:0043': 'Arduino', '2341:003E': 'Arduino'
+};
+const SERIAL_LAST_KEY = 'mp_serial_last_port';
+/* 调用浏览器原生 requestPort 时使用的 USB 串口厂商过滤条件。
+ * 原生弹窗的列表顺序由浏览器决定、网页无法排序（Linux 上 ttyS* 总是排在前面），
+ * 但传 filters 后弹窗只列出匹配的 USB 设备：ttyS* 这类板载 UART 没有 USB VID/PID，
+ * 因此不会再出现在列表里，真正要连的 CH340 / CP210x 等 USB 转串口自然就在最前。 */
+const SERIAL_USB_VENDOR_IDS = [
+  0x1A86, // WCH：CH340 / CH341 / CH9102 / CH343
+  0x10C4, // Silicon Labs：CP210x
+  0x0403, // FTDI：FT232 / FT2232 / FT231X…
+  0x067B, // Prolific：PL2303
+  0x0483, // STMicroelectronics：STM32 VCP
+  0x2341, // Arduino
+  0x2E8A, // Raspberry Pi：Pico / RP2040
+  0x303A, // Espressif：ESP32-S2/S3 USB
+  0x1B4F, // SparkFun
+  0x239A, // Adafruit
+  0x16C0, // Teensy / PJRC
+  0x1366, // SEGGER：J-Link
+  0x04D8, // Microchip
+  0x03EB, // Atmel
+  0x1546, // u-blox
+  0x1915, // Nordic
+  0x0D28, // ARM mbed
+  0x2FE3, // Seeed Studio
+  0x2886, // Seeed Studio
+  0x1D50, // OpenMoko
+  0x1209, // pid.codes
+  0x04B4  // Cypress
+];
+function serialUsbFilters() {
+  return SERIAL_USB_VENDOR_IDS.map((v) => ({ usbVendorId: v }));
+}
+const SP_ICON_USB =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<circle cx="10" cy="7" r="1"/><circle cx="4" cy="20" r="1"/>' +
+  '<path d="M4.7 19.3 19 5"/><path d="m21 3-3 1 2 2z"/>' +
+  '<path d="M9.26 7.68 5 12l2 5"/><path d="m10 14 5 2 3.5-3.5"/><path d="m18 12 1-1 1 1-1 1z"/></svg>';
+const SP_ICON_UART =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="7" y="7" width="10" height="10" rx="1.5"/>' +
+  '<path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>';
+/* Web Serial 不暴露 /dev/ttyS0、COM1 这类系统端口名，但会给出 USB VID/PID：
+ * 带 USB ID 的一般是 CH340 / CP210x 等 USB 转串口（开发板常用）；
+ * 不带 USB ID 的多为板载 UART（Linux 的 ttyS*、主板 COM1），日常基本用不到，排序时放最后。 */
+function serialPortInfo(port) {
+  let info = null;
+  try { info = port && port.getInfo ? port.getInfo() : null; } catch (_) {}
+  const v = info ? info.usbVendorId : undefined;
+  const p = info ? info.usbProductId : undefined;
+  if (v == null || p == null) return { usb: false, vidpid: '', chip: '' };
+  const hex = (n) => ('0000' + (n >>> 0).toString(16).toUpperCase()).slice(-4);
+  const vidpid = hex(v) + ':' + hex(p);
+  return { usb: true, vidpid: vidpid, chip: SERIAL_USB_CHIPS[vidpid] || '' };
+}
+function serialLastPortKey() {
+  try { return localStorage.getItem(SERIAL_LAST_KEY) || ''; } catch (_) { return ''; }
+}
+function rememberSerialPortKey(k) {
+  try { localStorage.setItem(SERIAL_LAST_KEY, k || ''); } catch (_) {}
+}
+/* 生成排序后的端口条目：USB 串口在前，系统串口（ttyS* 类）在后；同组内上次使用的置顶 */
+function serialPickEntries(ports) {
+  const last = serialLastPortKey();
+  const en = isEnLang();
+  const list = (ports || []).map((port, i) => {
+    const d = serialPortInfo(port);
+    const key = d.usb ? ('usb:' + d.vidpid) : ('sys:' + i);
+    const name = d.usb
+      ? (d.chip ? ((en ? 'USB serial · ' : 'USB 串口 · ') + d.chip) : (en ? 'USB serial' : 'USB 串口'))
+      : (en ? 'System serial' : '系统串口');
+    const sub = d.usb
+      ? d.vidpid
+      : (en ? 'On-board UART (ttyS*/COM1), rarely used' : '板载串口（ttyS*/COM1），一般用不到');
+    return { port: port, idx: i, usb: d.usb, key: key, name: name, sub: sub, last: key === last };
+  });
+  list.sort((a, b) => {
+    if (a.usb !== b.usb) return a.usb ? -1 : 1;      // ttyS* 类系统串口统一放到后面
+    if (a.last !== b.last) return a.last ? -1 : 1;  // 同组内上次使用的置顶
+    return a.idx - b.idx;                            // 其余保持系统枚举顺序
+  });
+  return list;
+}
+let serialPickResolve = null;
+let serialPickReposition = null;
+function closeSerialPick(value) {
+  const ov = document.getElementById('serialPickOverlay');
+  if (ov) ov.remove();
+  document.removeEventListener('keydown', serialPickOnKey, true);
+  if (serialPickReposition) {
+    window.removeEventListener('resize', serialPickReposition);
+    serialPickReposition = null;
+  }
+  const done = serialPickResolve;
+  serialPickResolve = null;
+  if (done) done(value);
+}
+function serialPickOnKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSerialPick(null); }
+}
+function openSerialPick(entries, anchor) {
+  return new Promise((resolve) => {
+    if (serialPickResolve) closeSerialPick(null);
+    serialPickResolve = resolve;
+    const en = isEnLang();
+    const ov = document.createElement('div');
+    ov.id = 'serialPickOverlay';
+    ov.className = 'serial-picker-overlay';
+    const box = document.createElement('div');
+    box.className = 'serial-picker';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', en ? 'Select serial port' : '选择串口');
+
+    const head = document.createElement('div');
+    head.className = 'sp-head';
+    const title = document.createElement('span');
+    title.className = 'sp-title';
+    title.textContent = en ? 'Select serial port' : '选择串口';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'sp-close';
+    closeBtn.setAttribute('aria-label', en ? 'Close' : '关闭');
+    closeBtn.title = en ? 'Close' : '关闭';
+    closeBtn.textContent = '\u2715';
+    closeBtn.addEventListener('click', () => closeSerialPick(null));
+    head.append(title, closeBtn);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'sp-list';
+    if (!entries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'sp-empty';
+      const t1 = document.createElement('b');
+      t1.textContent = en ? 'No port authorized yet' : '尚未授权任何串口';
+      const t2 = document.createElement('span');
+      t2.textContent = en
+        ? 'Use the buttons below to pick a device. “USB serial” shows USB adapters only and hides system ports such as ttyS*.'
+        : '点击下方按钮选择设备。点「USB 串口…」只会列出 USB 转串口设备，ttyS* 等系统串口不会出现。';
+      empty.append(t1, t2);
+      listEl.appendChild(empty);
+    }
+    entries.forEach((ent) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'sp-item' + (ent.usb ? ' is-usb' : '') + (ent.last ? ' is-last' : '');
+      const ico = document.createElement('span');
+      ico.className = 'sp-ico';
+      ico.innerHTML = ent.usb ? SP_ICON_USB : SP_ICON_UART;
+      const main = document.createElement('span');
+      main.className = 'sp-main';
+      const nm = document.createElement('span');
+      nm.className = 'sp-name';
+      const nmTxt = document.createElement('span');
+      nmTxt.className = 'sp-name-txt';
+      nmTxt.textContent = ent.name;
+      nm.appendChild(nmTxt);
+      if (ent.last) {
+        const tag = document.createElement('span');
+        tag.className = 'sp-tag';
+        tag.textContent = en ? 'Last used' : '上次使用';
+        nm.appendChild(tag);
+      }
+      const sub = document.createElement('span');
+      sub.className = 'sp-sub';
+      sub.textContent = ent.sub;
+      main.append(nm, sub);
+      item.append(ico, main);
+      item.addEventListener('click', () => {
+        rememberSerialPortKey(ent.key);
+        closeSerialPick(ent.port);
+      });
+      listEl.appendChild(item);
+    });
+
+    const foot = document.createElement('div');
+    foot.className = 'sp-foot';
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'sp-more';
+    more.textContent = en ? 'USB serial…' : 'USB 串口…';
+    more.title = en
+      ? 'Open the browser port picker showing USB serial devices only (no ttyS*)'
+      : '打开浏览器端口选择框，只显示 USB 转串口设备（不含 ttyS* 等系统串口）';
+    more.addEventListener('click', () => closeSerialPick('__usb__'));
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.className = 'sp-all';
+    all.textContent = en ? 'All ports…' : '全部端口…';
+    all.title = en
+      ? 'Include on-board / system ports (e.g. ttyS*)'
+      : '包括板载 / 系统串口（如 ttyS*）';
+    all.addEventListener('click', () => closeSerialPick('__all__'));
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'sp-cancel';
+    cancel.textContent = en ? 'Cancel' : '取消';
+    cancel.addEventListener('click', () => closeSerialPick(null));
+    foot.append(more, all, cancel);
+
+    const caret = document.createElement('div');
+    caret.className = 'sp-caret';
+
+    box.append(head, listEl, foot);
+    ov.append(caret, box);   // 箭头先入 DOM，面板叠在其上遮住箭头根部
+    ov.addEventListener('mousedown', (e) => { if (e.target === ov) closeSerialPick(null); });
+    document.body.appendChild(ov);
+    document.addEventListener('keydown', serialPickOnKey, true);
+
+    // 就近定位：贴着触发按钮（默认 #serialBtn）下方弹出；下方放不下则翻到上方，
+    // 水平方向按按钮所在半边对齐并夹在视口内，箭头始终指向按钮中心。
+    const place = () => {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const gap = 8, edge = 8, radiusPad = 16;
+      const a = anchor || $('serialBtn');
+      const ar = a && a.getBoundingClientRect ? a.getBoundingClientRect() : null;
+      const bw = box.offsetWidth || 390;
+      let left, top, below = true;
+      if (!ar || (!ar.width && !ar.height)) {
+        // 没有可依附的按钮（理论上不会走到）：回退到视口居中
+        left = Math.max(edge, (vw - bw) / 2);
+        top = Math.max(edge, (vh - box.offsetHeight) / 2);
+        caret.style.display = 'none';
+      } else {
+        if (ar.left + ar.width / 2 > vw / 2) left = ar.right - bw;  // 按钮偏右：右对齐
+        else left = ar.left;
+        left = Math.min(Math.max(left, edge), Math.max(edge, vw - bw - edge));
+        const spaceBelow = vh - ar.bottom - gap - edge;
+        const spaceAbove = ar.top - gap - edge;
+        const cssMax = Math.min(vh * 0.7, 470);
+        // 优先放在下方；下方空间不足（< 220px 且比上方小）时翻到上方
+        below = spaceBelow >= Math.min(cssMax, 220) || spaceBelow >= spaceAbove;
+        const avail = below ? spaceBelow : spaceAbove;
+        box.style.maxHeight = Math.min(cssMax, Math.max(140, avail)) + 'px';
+        const bh = box.offsetHeight;
+        if (below) {
+          top = ar.bottom + gap;
+          if (top + bh > vh - edge) top = Math.max(edge, vh - bh - edge);
+        } else {
+          top = ar.top - gap - bh;
+          if (top < edge) top = edge;
+        }
+        caret.style.display = '';
+        caret.classList.toggle('is-below', below);
+        caret.classList.toggle('is-above', !below);
+        const cx = Math.min(Math.max(ar.left + ar.width / 2, left + radiusPad), left + bw - radiusPad);
+        caret.style.left = Math.round(cx - 5) + 'px';
+        caret.style.top = Math.round(below ? top - 6 : top + bh - 4) + 'px';
+      }
+      box.style.left = Math.round(left) + 'px';
+      box.style.top = Math.round(top) + 'px';
+    };
+    place();
+    serialPickReposition = place;
+    window.addEventListener('resize', place);
+
+    const first = listEl.querySelector('.sp-item') || more;
+    if (first) first.focus({ preventScroll: true });
+  });
+}
+/* 选择本次要连接的串口：
+ * - 先弹出应用内选择框：已授权端口按「USB 串口在前、系统串口在后」排序；
+ * - 点「USB 串口…」走带 USB 厂商过滤的原生弹窗（ttyS* 等系统串口直接不显示）；
+ * - 点「全部端口…」走不带过滤的原生弹窗（含板载/系统串口，兜底未知 USB 芯片）；
+ * - 用户取消时返回 null（不视为错误）。 */
+async function pickSerialPort() {
+  let ports = [];
+  try { if (navigator.serial.getPorts) ports = await navigator.serial.getPorts(); } catch (_) { ports = []; }
+  const choice = await openSerialPick(serialPickEntries(ports), $('serialBtn'));
+  if (choice === null) return null;
+  if (choice !== '__usb__' && choice !== '__all__') return choice;
+  try {
+    return choice === '__usb__'
+      ? await navigator.serial.requestPort({ filters: serialUsbFilters() })
+      : await navigator.serial.requestPort();
+  } catch (err) {
+    const msg = ((err && err.name) || '') + ' ' + ((err && err.message) || '');
+    if (/AbortError|NotFoundError|No port selected|cancel/i.test(msg)) return null;
+    throw err;
+  }
+}
 async function connectSerial() {
   if (!webSerialSupported() || state.running || serialConnecting) return;
   serialConnecting = true;
   const seq = ++serialConnectSeq;
+  resetReplBanner();   // 丢弃上一次连接残留的横幅，避免误判固件版本
   // 只有确认初始化全部成功后才把 state.mode 切到 'serial'；失败一律停留在本地内核。
   // 快照在入口采集一次，之后断开/失败都用它恢复，避免读流 finally 并发清空导致卡死。
   serialSnapshotLocal();
   let port = null;
   try {
+    // 先选端口（已授权端口会弹出应用内排序选择框）；取消选择时不改变状态、不报错
+    port = await pickSerialPort();
+    if (seq !== serialConnectSeq) { if (port) { try { await port.close(); } catch (_) {} } return; }
+    if (!port) return;
     setStatus('loading', '正在连接 WebSerial 开发板…');
-    port = await navigator.serial.requestPort();
-    if (seq !== serialConnectSeq) { try { await port.close(); } catch (_) {} return; }
     // 防御：同一端口可能仍被上一次会话占用（历史 close 未彻底释放的遗留流）。
     try { if (port.readable || port.writable) await port.close(); } catch (_) {}
     try {
@@ -5515,7 +6291,7 @@ async function connectSerial() {
     const serialKernel = createSerialKernel();
     let cwdObserved = '/';
     await serialBatch(async () => {
-      await serialExec(REPL_HELPER_SRC, 15000);
+      await serialInjectHelper();
       const r = await serialExec('import os\nprint(os.getcwd())\n');
       const c = (r.stdout || '').trim().split('\n').pop().trim();
       cwdObserved = c && c.charAt(0) === '/' ? c : '/';
@@ -5528,6 +6304,7 @@ async function connectSerial() {
     state.kernel = serialKernel;
     state.mode = 'serial';
     state.fsCwd = cwdObserved;
+    sysInfoDir = null;          // 首次统计：按 / 与 /flash 两个挂载点取较大者
     state.ready = true;
     versionFetched = false;
     replEl.disabled = false;
@@ -5544,6 +6321,7 @@ async function connectSerial() {
     await serialBatch(async () => {
       await refreshVersion();
       await renderFileList();
+      await refreshSysInfo();
     });
     if (seq !== serialConnectSeq) throw new Error('连接已取消');
   } catch (err) {
@@ -5558,6 +6336,7 @@ async function connectSerial() {
 }
 async function disconnectSerial(unexpected, silent) {
   serialConnectSeq++;            // 作废任何进行中/过期的连接回调
+  resetReplBanner();             // 断开后固件版本回退到本地内核信息
   const wasConnected = serialConnected || state.mode === 'serial';
   serialConnected = false;
   try { await serialTeardown(); } catch (_) {}
@@ -5569,12 +6348,14 @@ async function disconnectSerial(unexpected, silent) {
   }
   state.ready = !!state.kernel;
   setRunning(false);
+  if (wasConnected && !silent) { sysInfoDir = null; }   // 回到本地内核，下次统计重新按两个挂载点取大者
   if (state.ready) {
     setStatus('ready', '就绪');
     termMeta().textContent = 'microPython' + kernelSourceLabel();
     versionFetched = false;
-    refreshVersion();
+    await refreshVersion();
     await renderFileList();
+    await refreshSysInfo();
   } else {
     setStatus('error', '内核加载失败');
   }
@@ -7945,12 +8726,55 @@ async function deleteFlashFolder(path) {
 }
 
 /* 渲染文件系统文件列表（当前目录，含子目录） */
+/* 文件图标：
+ * - Python 文件（py/mpy）用上传的 Python 图标；
+ * - 无法识别的其它文件用上传的通用文件图标；
+ * - 可识别类型（txt/md/json/图片…）沿用旧 emoji 图标。 */
+const ICON_PY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAG9UlEQVR42tWba2wUVRTHf7NdqxCqEEBAtMSoIYqPRKk7SCLyqBqNgihawWJUEpPGIBoVbTWoicEXrZpYNDEkVYLyEKXGGBWDBomdKlSwxIhiiOKLWrFaNNjSvx92djuz793ObKf75e7OPXf2/M9rzjn3joGPH7N2ywjgQqTzgDNBpwrGIJ0IDAOFkY4B/4H+RnSCfgLtR7SDPreeqfrDTx4Nz0HXNZchFoFuAi4BlSIA2YNsSiV8t0c3zTGkncAmUJP17MJDgRWAWfdOCehu4GGkUYnACgCfSPMv6EXgMWvVou5ACcCse2c48CbSlXEg3oJ30nwDXGPV3/KtF7yHvJGjXoaigAc0GfRR5J5XxwVCAGZd8/mIRQlMrwMm2wHvDqA7B2DkRgNIpwENwbAAMRNkOJjeAVS3rJy3z1p5Xaf15Pw1oLtyBJYPzY2RZU0TAuACOiGB6bdbVs7rc5PoLY/BgygBmQPlPuxFAEjw+ZEpSEYSx+QJ+Nj1sgC4QFLAWxJ5cPMpsenI8o0G4hEfwAPqC4wF9Ed7jQN2RpZvehnoBM0FZnsOPn59kAWgGCdupscDKzz2+dQ0g24BTia9BFYE8N4GwWKDlzwRgwcC0CfA/f3cZPDV1DRPIYUKAz9wEXheDeb7idy7tgcULhB8desLS9b6ZgFm7ZZhwEVIk4CQkAaUy6eeMwoC76DRN1fdh3Rj0npxBLQTsc6Y8sGunAVg1jaXgx4BqkAjSDI3ZRnTzCVNF2j2SvgvqRyoSAAfGy8D3av2yvWgGuPcrYczJkJmbfNC0F5gCWhEclU3mAEvhUWRIq4kjwaoCvhUX80+Oa0AzNrm20FrgRGpS9qggJcjA3Vno0mj+xF9DrBZe2aFkwRg1jZXgFZHA2OQweMWRCYLcP5P/zgduNslALN2Swj0ElDqAq+Aaj5tfMkKPjbWaffMMqcFXGt3b92aJ6iad5cgbvA5xelRQLVTAHc6GQu85vsV9Q+ZaONjynhwM0DIrH17FNLsOPihoPn+8YD99YTMmk/pCqbaZowKIy4Fjuuv64Km+bT5wmFQu/27PNkVssaDMGCGYglE4DWffJ9XWxtrerS3siSarRYQDNEFYdDZQ0zzgH4DnrAvTQfGFAAexFkhiUlDTPN/AHNbG2s67ImlBYIHNDEEGhvoaO+meR+oaG2ssQDUPqcSNL9A8CDGhEFlPoE/iughdcssV7M/AvoO+BS0obWxpi0e7NvnnA+ss/P81F2pzOABlYWBUo/A9yJtBDYArcAh67lbe73uH6i9sgS4DbQKcWIOWV+mYqk0jCQPwLcBi6yGxV+7mN0/9zjQeMTwArTT3y8Qw4Fy0DTEAtDpOaa82e6tMHDUWfYWAL4FqLTqq7sB9P28MuBW0A2ICmB42iSFDKlr2tZjHr6erUyG/8KgvxCjCwTfBSxwgF8AvAgam2N5mq/GCgl0mdZ3hRCHcgefFKXrrfrqgzb4pcD6rOAVGPAAv4ZAP+auedcNjgGv2OBNoN7216ECHqQDYfvERQ6aT6L50mpY/LNN/ASoZIiBB2gPAbvy1HyMpi2q/bkTQJf5Bn6gMSPTemgJg3YAfdHNibxy8pj2KxAh38D7t/4nYG/IeqbqN6TP89B87Hqv/XOiT48ov4W30Yi09MU6Qq/lmZM7n8/HF8FXvRbeMWC1oyWmJsTvOWrevcNTbPCeCI8mI9KyLy4A69mF3aAVuWk+ofkYvOQm2/ofQA+k2BjRS4h3c38cOixgMKN8fuA7gWuNiNWZJABr1S199vbRx3nkAgN/RBVPeG3AJUbE2p12a8yqr+5Guhx4HHQkE3ilOiUSrCgPqAexPVqccbERsfZl3R22Ghb3ACsiy5qeB10DXIAYlqKZsdMDc+1AzMh09iTrnNKee+hFHDQiLf/4ekBC+65ehmgoUKu/GOdtPWUwD2h4eEiqIJMeqT2zXh+ABTUaU3dsH1wBFA6eqGtRlV9jxDX3HrA9uBbgfzAcsAuHfLOA4qS8QRCA/EpcjoIeRUyz+4u7/TguG/YCv0+JS41x4fY18b/5YvpW+02yUx30gbCAEh+yvqPRCtXxvJ66owu0KU1jY1AtoMOHQGeAQikV5l4XCkIQ3BZ9v8/TKF+KuMMl59Zpo+OHIfvXHR4o854cldXey9eAbvO4vO0FGpA+ACYiPQRMdtznL2CSYVp/BkAAlSdFX5bSlKLU9tGxxjCt1YHIA4wpH3aBZiK2FaG27wWWewHe00TIOHdrB2gOsATpgE/gtyGmG6b1tGd8+1Fhac+sEqQrgOvtE2jlGXeN0oPvQdoDvA+8YURavvKa16K8L6AvZ4xHTAHOQJoAjEYqI3oy1UD0gv5FdIE6EAdB3wJfGxd/dsRP3v4HiQe1rRBEVSAAAAAASUVORK5CYII=';
+const ICON_OTHER_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAACXBIWXMAAAsTAAALEwEAmpwYAAAEY0lEQVR42u2bT3PaSBDFf6+FgwA7Ofq45di1+/2/zYKE7dz2sHvwv9hUzPQeGCERY0cCHCxgquQCDNL0m573umd65O5OwzYNU25v73mYTAgIORjg8Speb7q5Ow/3d5yfn2EKGIYwXCCc8i947IEQxYeOv3jfadqJEAL//PsfPDsB4QrIIVQAmArsHRAIIZDlY4RzcfEVl6FodjRtDsHsXTRaKsEAXB6/IaxpJ25u75g+OyHeXl4aTkT/PYwHkISUMMq+kY+/lc91Vfqh6C6zqzB64T6VzxoD8DCZzDH//U0EM4KJYTYmy8YEnKAAInpAtF/17mjN5+GUxTH/fW3BKBnD7JLhKF8Y9aJnooLGJgGwutC+kwfIPc5zkCWM8itG2ZiCy1XP7tUBYCuu/3q3zTpk+RXD/JJp0bcGDmq0tqm8ZPydXTLMLgkNVb3TTuPDCyDMEkbZGBP8efEVk3YZgOWz3ZIjRvk1jvPXxXktEGy1B9OQat6JB5YRsowsvybLrxb85B1I0Lc8+g56pQ9KGI2vGebjX4LQKg9QjAbrfXnmCaPR+E1itNUJyLcAgPPl5LjWs2dxgTHMr6In+KYAsO15gMTp6SlJktQegCJYyvPLpb9oFQe4O2na5eL8jM/HA+QBecCARCKRsHip8tpspg75+Irga8vg9lWgl6acnf2BOzw9TXh4fOTZi1B9Jg6uGUfKYWpgQdzcf2capliSrANAueSwTRBmqTH0+z0c5/vThOAJHpXBqAABSMwWT9b3gI/WnH4vBYfHpynPKsepCBPmXrEkiTd2oEmi3++RdjskgEVDtRAqOC7bpWToZxCgP+iSdhNsMVWaS6iFl+tDOwMAgAkG/ZRe+glRrhsUy2Baolw7BQAIkzHo90i7R8hDKdeuyANrkOAsuvooydDb7XjQR8Dj5Md8CuBrckAIAffthcJNlMHkHA969HtHmPzVZaJWhcLNidHp97ukvSNey6FalQytxAkYgzRyAuHFsHV22QOqEjkYDJZ6QXMAPKB5QOEfaNarBggppjUBCEparJIbIMEVNpM/jI/MZFDrAVB7SepDekB4MW13LBKss5DDvgIQFwjWnQJtzxXWl8EdMn4PPWDvAfB9VgFA0z2XwU0EQrtGhnumAjqowAGAvQZAU/ipZGIPk6F9VoFDMnRIhg4qcEiGDsnQIRnaAwAEr2/a7EMy5MtYf6+Sofp7FytsjLQp7N0wAA4kKoikrBj1CuqzOr1AcUzRi1N9rooIlYcci1I2ESp3coI8/j/Ma3uqRW4LR/UcFitYQ+1kqBEHmKmyN+jLHS7OP1WMVexlWVxTKVfyZWOm+T6mKvG7XnNt1XF/3wQJCuZ1Qrb0AeWJTSpmLtZnLQBTccZKjWPlf1rq0Fry5F+CsG4ypOJ0IoE2FUi8xY/W9Mfdbre12pB+6kYOW1kFnM8nx5iS1o2/ECfHgxcTSqscn5/8eOb25o7Jj+dWzISkk/Dl5IRutxPLaMtO/w87qLXPj3EkCAAAAABJRU5ErkJggg==';
+function fileIconFor(name) {
+  const s = String(name || '');
+  const dot = s.lastIndexOf('.');
+  const ext = dot < 0 ? '' : s.slice(dot + 1).toLowerCase();
+  // Python 文件：上传的 Python 图标
+  if (ext === 'py' || ext === 'mpy') return '<img class="fico-img" src="' + ICON_PY_PNG + '" alt="">';
+  // 可识别类型：旧 emoji 图标
+  const map = {
+    json: '\uD83D\uDCCB',                          // 📋 JSON
+    js: '\uD83D\uDCDD',                            // 📝 JS
+    html: '\uD83C\uDF10', htm: '\uD83C\uDF10',  // 🌐 网页
+    css: '\uD83C\uDFA8',                           // 🎨 样式
+    md: '\uD83D\uDCC4', markdown: '\uD83D\uDCC4', // 📄 Markdown
+    txt: '\uD83D\uDCC4',                           // 📄 文本
+    csv: '\uD83D\uDCCA',                           // 📊 表格
+    xml: '\uD83D\uDCCB',                           // 📋
+    yaml: '\uD83D\uDCCB', yml: '\uD83D\uDCCB',
+    png: '\uD83D\uDDBC', jpg: '\uD83D\uDDBC', jpeg: '\uD83D\uDDBC', gif: '\uD83D\uDDBC', bmp: '\uD83D\uDDBC', webp: '\uD83D\uDDBC', // 🖼 图片
+    mp3: '\uD83C\uDFB5', wav: '\uD83C\uDFB5', ogg: '\uD83C\uDFB5', // 🎵 音频
+    mp4: '\uD83C\uDFAC', avi: '\uD83C\uDFAC',   // 🎬 视频
+    zip: '\uD83D\uDCE6', tar: '\uD83D\uDCE6', gz: '\uD83D\uDCE6', tgz: '\uD83D\uDCE6', rzf: '\uD83D\uDCE6', // 📦 压缩包
+    pdf: '\uD83D\uDCD5',                           // 📕
+    bin: '\uD83D\uDCBF', hex: '\uD83D\uDCBF',   // 💿 固件
+    log: '\uD83D\uDCDC',                           // 📜 日志
+    ini: '\u2699\uFE0F', cfg: '\u2699\uFE0F', conf: '\u2699\uFE0F' // ⚙️ 配置
+  };
+  if (map[ext]) return map[ext];
+  // 其他/未知类型：上传的通用文件图标
+  return '<img class="fico-img" src="' + ICON_OTHER_PNG + '" alt="">';
+}
+function fileFolderIcon() { return '\uD83D\uDCC1'; }  // 📁 目录沿用旧图标
+
 async function renderFileList() {
   if (!state.ready || !state.kernel || !state.kernel.fsList) return;
   const cwd = state.fsCwd || '/';
   fileCwdTitleEl.textContent = cwd;
   fileCwdTitleEl.title = cwd;
   fileUpBtn.disabled = cwd === '/' || cwd === '';
+  // 切换目录后按当前目录重新统计存储（不同目录可能挂在不同设备/分区上）；
+  // 首次（尚未统计过，sysInfoDir 为 null）由连接流程按两个挂载点取较大者，这里不抢跑。
+  if (state.mode === 'serial' && sysInfoDir !== null && cwd !== sysInfoDir) {
+    await refreshSysInfo(cwd);
+  }
 
   let files = [];
   try { files = await state.kernel.fsList(cwd); }
@@ -7994,7 +8818,7 @@ async function renderFileList() {
 
     const ico = document.createElement('span');
     ico.className = 'file-ico';
-    ico.textContent = f.isDir ? '📁' : '📄';
+    ico.innerHTML = f.isDir ? fileFolderIcon() : fileIconFor(f.name); // 通用文档/文件夹图标
     item.appendChild(ico);
 
     const name = document.createElement('span');
@@ -8002,6 +8826,15 @@ async function renderFileList() {
     name.textContent = f.name;
     name.title = f.path;
     item.appendChild(name);
+
+    // 文件大小：按字节显示，位于文件名右侧、删除按钮之前；目录不显示
+    if (!f.isDir && typeof f.size === 'number') {
+      const size = document.createElement('span');
+      size.className = 'file-size';
+      size.textContent = f.size + ' B';
+      size.title = f.size + ' B';
+      item.appendChild(size);
+    }
 
     const del = document.createElement('span');
     del.className = 'file-del';
@@ -9000,9 +9833,33 @@ let completing = false;
 
 function clearCompleteCache() { completeCache.clear(); }
 
+/* WebSerial 静默求值：走有界的 raw REPL 请求/响应（非流式、非无限等待），直接取
+ * serialExec 返回的 stdout，不碰全局 captureSink——否则 TAB 补全 / 版本 / 系统信息
+ * 并发时会共用同一个 sink 互相覆盖，导致补全「无响应」、系统信息读到空值而显示旧数据。
+ * 处于 serialBatch（serialRawHeld=true）时 serialWithRaw 直接复用已持有的 raw 会话。 */
+async function evalSilentlySerial(code) {
+  const run = () => serialExec(code, 8000);
+  const pick = (r) => String(r.stdout || '').replace(/\r/g, '').split('\n').filter((s) => s.length > 0);
+  try {
+    let r = await serialWithRaw(run);
+    // 开发板复位/重启（或异常打断 raw 会话）会清空 globals，helper 函数随之丢失，
+    // 调用只回 NameError、stdout 为空；此时自动重新注入 helper 并重试一次，
+    // 否则 STM32 等容易被打断的板子一接上就「TAB 补全永久失效」。
+    const noOut = !String(r.stdout || '').trim();
+    const hasErr = !!String(r.stderr || '').trim();
+    if (noOut && hasErr && /__repl_|__sysinfo/.test(code)) {
+      const ok = await serialWithRaw(() => serialInjectHelper(true));
+      if (ok) clearCompleteCache();
+      r = await serialWithRaw(run);
+    }
+    return pick(r);
+  } catch (_) { return []; }
+}
+
 /* 静音执行一段 Python，返回它在 stdout 上打印的行（不写入终端） */
 async function evalSilently(code) {
   if (!state.ready || !state.kernel) return [];
+  if (state.mode === 'serial') return evalSilentlySerial(code);
   captureSink = [];
   try {
     await state.kernel.run(code);
@@ -9033,21 +9890,119 @@ async function refreshVersion() {
   versionFetched = true;
 }
 
+/* ---------- 文件面板底部：内核 / 存储信息框 ----------
+ * 用一段静默 Python 采集系统信息，输出以 \x1e 开头的键值对行，JS 侧解析后填入 DOM。
+ * wasm 内核无 os.uname()，用 sys.platform / 固定文案兜底；真机（serial）走 uname。
+ * dir 传入时只统计该目录所在挂载点的存储（目录可能挂在不同设备上）；
+ * 不传（首次 / 刚连上）时同时探测 / 与 /flash 取较大者。 */
+let sysInfoBusy = false;
+let sysInfoDir = null;      // 上次统计存储所用的目录；null 表示尚未统计过（首次按两个挂载点取大者）
+async function refreshSysInfo(dir) {
+  if (sysInfoBusy || !state.ready || !state.kernel) return;
+  sysInfoBusy = true;
+  try {
+    const code = dir ? '__sysinfo(' + JSON.stringify(dir) + ')' : '__sysinfo()';
+    const lines = await evalSilently(code);
+    sysInfoDir = dir || state.fsCwd || '/';
+    const kv = {};
+    lines.forEach((ln) => {
+      if (typeof ln === 'string' && ln.charAt(0) === '\x1e') {
+        const body = ln.slice(1);
+        const p = body.indexOf('=');
+        if (p > 0) kv[body.slice(0, p)] = body.slice(p + 1).trim();
+      }
+    });
+    const setTxt = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    const serialMode = state.mode === 'serial';
+
+    // 先清空为 '-'，避免上一次（如 wasm）的值残留到开发板模式造成误读
+    ['fsiFirmware', 'fsiBoard', 'fsiPort', 'fsiHeap', 'fsiStorage'].forEach((id) => setTxt(id, '-'));
+    const fill0 = $('fsiBarFill');
+    if (fill0) { fill0.style.width = '0%'; fill0.className = 'fsi-bar-fill'; }
+    const bar0 = $('fsiBar'); if (bar0) bar0.title = '';
+
+    // 固件：去掉 "MicroPython" 前缀以缩短显示（横幅优先，缺失回退 sys.implementation）
+    const stripMp = (s) => String(s || '').replace(/^MicroPython\s+/i, '').trim();
+    let fw = stripMp(serialMode ? replBootFw : '');
+    if (!fw) {
+      const sv = kv.VER || '';
+      const mm = sv.match(/MicroPython\s+v?[0-9][^\s;]*/);
+      fw = stripMp(mm ? mm[0] : (sv.slice(0, 28) || ''));
+    }
+    setTxt('fsiFirmware', fw || '-');
+    // 开发板：横幅 with 前的板名优先（最可靠），其次 uname.machine，最后 _machine
+    const board = (serialMode && replBootBoard) || kv.BOARD || kv.MACH || '';
+    setTxt('fsiBoard', board || '-');
+    // 端口：横幅 with 后的文字优先，其次 sys.platform，都失败显示"未知"
+    const port = (serialMode && replBootPort) || kv.PLATFORM || kv.PORT || '';
+    setTxt('fsiPort', port || T('未知'));
+
+    const fmt = (n) => (n > 0 ? fmtBytes(n) : '-');
+    // Heap：剩余 / 总量
+    const heap = (kv.HEAP || '').split(',');
+    if (heap.length === 2) {
+      const free = parseInt(heap[0], 10), used = parseInt(heap[1], 10);
+      if (free >= 0 && used >= 0) setTxt('fsiHeap', fmt(free) + ' / ' + fmt(free + used));
+    }
+    // Storage：剩余 / 总量 + 状态条；statvfs 失败(-1,-1)或异常时保持 '-'
+    const stor = (kv.STOR || '').split(',');
+    if (stor.length === 2) {
+      const total = parseInt(stor[0], 10), free = parseInt(stor[1], 10);
+      if (total > 0 && free >= 0) {
+        setTxt('fsiStorage', fmt(free) + ' / ' + fmt(total));
+        const usedPct = Math.max(0, Math.min(100, Math.round((total - free) / total * 100)));
+        const fill = $('fsiBarFill');
+        if (fill) {
+          fill.style.width = usedPct + '%';
+          fill.className = 'fsi-bar-fill' + (usedPct >= 95 ? ' is-full' : (usedPct >= 80 ? ' is-high' : ''));
+        }
+        const bar = $('fsiBar');
+        if (bar) bar.title = usedPct + '%';
+      }
+    }
+    // 底部标注运行模式
+    const foot = $('fsiFoot');
+    if (foot) foot.textContent = (state.mode === 'serial') ? 'WebSerial' : ('wasm · ' + (assetSource === 'embedded' ? '内嵌' : assetSource));
+  } finally {
+    sysInfoBusy = false;
+  }
+}
+
+/* 串口补全的自包含片段：不依赖注入的 helper（helper 丢失/注入失败时仍可补全）。 */
+function serialInlineNamesCode(expr) {
+  if (expr) {
+    return '_o=eval(' + JSON.stringify(expr) + ')\n' +
+      'print("\\x1e"+"\\x1f".join([a for a in dir(_o) if not a.startswith("_")]))\n';
+  }
+  return 'import builtins\n' +
+    'print("\\x1e"+"\\x1f".join([k for k in globals() if not k.startswith("_")]+[k for k in dir(builtins) if not k.startswith("_")]))\n';
+}
+function parseNameLines(lines) {
+  for (const ln of lines) {
+    if (typeof ln === 'string' && ln.charAt(0) === '\x1e') {
+      // 末尾名字可能带 print() 追加的 \n / \r（串口内核尤其明显），逐个 trim 再过滤
+      return ln.slice(1).split('\x1f').map((s) => s.trim()).filter(Boolean);
+    }
+  }
+  return [];
+}
+
 async function fetchNames(expr) {
   const key = expr || '';
   if (completeCache.has(key)) return completeCache.get(key);
   if (!state.ready || !state.kernel) return [];
 
-  const lines = await evalSilently(expr ? '__repl_attrs(' + JSON.stringify(expr) + ')' : '__repl_names()');
-  let names = [];
-  for (const ln of lines) {
-    if (typeof ln === 'string' && ln.charAt(0) === '\x1e') {
-      // 末尾名字可能带 print() 追加的 \n / \r（串口内核尤其明显），逐个 trim 再过滤
-      names = ln.slice(1).split('\x1f').map((s) => s.trim()).filter(Boolean);
-      break;
-    }
+  let lines = await evalSilently(expr ? '__repl_attrs(' + JSON.stringify(expr) + ')' : '__repl_names()');
+  let names = parseNameLines(lines);
+  // 串口模式：helper 不可用（未注入成功 / 开发板重启丢失）时退回自包含片段，
+  // 保证 TAB 补全在 STM32 上也能用，而不是永远「无响应」。
+  if (!names.length && state.mode === 'serial') {
+    lines = await evalSilently(serialInlineNamesCode(expr));
+    names = parseNameLines(lines);
   }
-  completeCache.set(key, names);
+  // 只在拿到有效名字时缓存：串口偶发采集失败返回空，若把空结果缓存下来会导致
+  // 后续每次 TAB 都直接读空缓存而「无响应」，应留待下次重试。
+  if (names.length) completeCache.set(key, names);
   return names;
 }
 
@@ -9398,10 +10353,6 @@ if (resetCurBtn) resetCurBtn.addEventListener('click', softReset);
     splitterEl.setAttribute('aria-label', h ? '调整左右区域宽度' : '调整上下区域高度');
     const orientTip = h ? '切换为上下分区' : '切换为左右分区';
     layoutBtn.title = orientTip;
-    const optBtn = $('layoutBtnOptions');
-    if (optBtn) optBtn.title = orientTip;
-    const optLabel = $('layoutBtnOptionsLabel');
-    if (optLabel) optLabel.textContent = orientTip;
     const hint = document.querySelector('.editor-pane .kbd-hint');
     if (hint) hint.textContent = T('Ctrl / ⌘ + / 注释 · Ctrl / ⌘ + F 查找 · Ctrl / ⌘ + S 保存 · Ctrl / ⌘ + Enter 运行 · Tab 缩进');
   };
@@ -9446,10 +10397,6 @@ if (resetCurBtn) resetCurBtn.addEventListener('click', softReset);
     } catch (_) {}
     requestAnimationFrame(() => { try { refreshEditor(); } catch (_) {} });
   });
-  // 选项页的布局按钮：复用主按钮的切换逻辑，保持两处状态一致
-  const layoutBtnOptions = $('layoutBtnOptions');
-  if (layoutBtnOptions) layoutBtnOptions.addEventListener('click', () => layoutBtn.click());
-
   // 选项页：保留 REPL 历史命令数量
   const replHistNInput = $('replHistNInput');
   const replHistNSaveBtn = $('replHistNSaveBtn');
@@ -21517,6 +22464,7 @@ window.BUILTIN_KB = {
     <button class="calc-subtab" type="button" data-sub="crc" role="tab" aria-selected="false">校验</button>
     <button class="calc-subtab" type="button" data-sub="time" role="tab" aria-selected="false">时间</button>
     <button class="calc-subtab" type="button" data-sub="unit" role="tab" aria-selected="false">单位</button>
+    <button class="calc-subtab" type="button" data-sub="string" role="tab" aria-selected="false">文字</button>
   </div>
 
   <!-- 子页 1：进制 -->
@@ -21762,6 +22710,174 @@ window.BUILTIN_KB = {
       </div>
     </div>
   </div>
+
+  <!-- 子页 5：文字 / string -->
+  <div class="calc-subpage" data-subpage="string" hidden>
+    <div class="calc-card str-unified">
+      <!-- 输入：标签 + 可调整大小的输入框 -->
+      <div class="calc-field str-field">
+        <label for="strInput" id="strInputLabel">输入</label>
+        <textarea class="calc-textarea str-textarea" id="strInput" spellcheck="false" autocomplete="off" placeholder="在此输入文本"></textarea>
+      </div>
+
+      <!-- 输出：标签 + 可调整大小的输出框 -->
+      <div class="calc-field str-field">
+        <div class="calc-section-title">输出</div>
+        <div class="str-out notranslate" translate="no" id="strOutput">—</div>
+        <div class="calc-hint notranslate" translate="no" id="strStatus"></div>
+      </div>
+
+      <!-- 功能选择：切换后只显示对应的说明、选项与按钮 -->
+      <div class="str-pick-row">
+        <label for="strFunc">功能</label>
+        <select class="calc-select str-func-sel" id="strFunc">
+          <option value="json">JSON 格式化 / 校验 / 压缩</option>
+          <option value="regex">正则表达式测试</option>
+          <option value="case">大小写 / 编码转换</option>
+          <option value="batch">文本批处理</option>
+          <option value="gen">UUID / 随机密码生成</option>
+          <option value="cron">Cron 表达式解析</option>
+        </select>
+      </div>
+
+      <!-- 说明：按功能切换，静态预置以便 i18n 正确翻译 -->
+      <p class="calc-desc" data-fn-desc="json">粘贴 JSON 文本，一键美化（缩进高亮）、压缩为单行、校验并定位错误，或生成 TypeScript / Go / Python / Kotlin 类型声明；也可随机生成测试数据。所有处理都在浏览器本地完成。</p>
+      <p class="calc-desc" data-fn-desc="regex" hidden>输入正则与测试文本，实时高亮所有匹配及分组；可从常用模板快速填入表达式。支持 flags（g / i / m / s / u）。</p>
+      <p class="calc-desc" data-fn-desc="case" hidden>批量转换文本大小写与命名风格，或在 Base64 / URL / HEX / Unicode 转义之间互转。编码按 UTF-8 处理，支持中文。</p>
+      <p class="calc-desc" data-fn-desc="batch" hidden>按行批量处理文本：中英文排版、全角半角、清理、查找替换、提取匹配行、结构化提取、截取拼接、词频统计、字符串转义等。先在下方选择子功能。</p>
+      <p class="calc-desc" data-fn-desc="gen" hidden>使用浏览器加密级随机数生成 UUID v4 或随机密码；可一次生成多个并指定密码长度与字符集合。</p>
+      <p class="calc-desc" data-fn-desc="cron" hidden>解析 Cron 表达式为可读说明，或按分钟 / 小时 / 日期 / 月份 / 星期可视化生成表达式。支持 5 段标准格式。</p>
+
+      <!-- 选项区：不同功能显示不同选项 -->
+      <div class="str-opt" data-fn-opt="json">
+        <label for="strIndent">缩进空格数</label>
+        <select class="calc-select" id="strIndent" title="缩进空格数">
+          <option value="2">2</option>
+          <option value="4">4</option>
+          <option value="tab">Tab</option>
+        </select>
+        <label for="strTypeLang" style="margin-left:12px">类型语言</label>
+        <select class="calc-select" id="strTypeLang" title="类型定义语言">
+          <option value="ts">TypeScript</option>
+          <option value="go">Go</option>
+          <option value="python">Python</option>
+          <option value="kotlin">Kotlin</option>
+        </select>
+      </div>
+      <div class="str-opt" data-fn-opt="regex" hidden>
+        <div class="calc-field" style="flex:1 1 55%">
+          <label for="strPattern">正则表达式</label>
+          <input class="calc-input wide" id="strPattern" type="text" spellcheck="false" autocomplete="off" placeholder="例如 (\w+)@(\w+)\.com">
+        </div>
+        <div class="calc-field">
+          <label for="strFlags">标志 flags</label>
+          <input class="calc-input" id="strFlags" type="text" spellcheck="false" autocomplete="off" value="gi" style="width:90px">
+        </div>
+        <div class="calc-field" style="flex:1 1 30%">
+          <label for="strTpl">常用模板</label>
+          <select class="calc-select" id="strTpl" title="选择常用正则模板">
+            <option value="">自定义…</option>
+          </select>
+        </div>
+      </div>
+      <div class="str-opt str-batch-opt" data-fn-opt="batch" hidden>
+        <div class="calc-field" style="flex:1 1 100%">
+          <label for="batchOp">子功能</label>
+          <select class="calc-select" id="batchOp" style="width:100%"></select>
+        </div>
+        <div id="batchParams" class="batch-params" style="flex:1 1 100%"></div>
+      </div>
+      <div class="str-opt" data-fn-opt="gen" hidden>
+        <div class="calc-field">
+          <label for="strCount">生成数量</label>
+          <input class="calc-input" id="strCount" type="number" min="1" max="100" value="5" style="width:100px">
+        </div>
+        <div class="calc-field">
+          <label for="strPwdLen">长度</label>
+          <input class="calc-input" id="strPwdLen" type="number" min="4" max="128" value="16" style="width:100px">
+        </div>
+        <div class="calc-checks" id="strPwdOpts">
+          <label><input type="checkbox" data-pwd="lower" checked> 小写</label>
+          <label><input type="checkbox" data-pwd="upper" checked> 大写</label>
+          <label><input type="checkbox" data-pwd="digit" checked> 数字</label>
+          <label><input type="checkbox" data-pwd="symbol" checked> 符号</label>
+        </div>
+      </div>
+      <div class="str-opt" data-fn-opt="cron" hidden>
+        <div class="calc-field" style="flex:1 1 100%">
+          <label for="cronExample">常用示例</label>
+          <select class="calc-select" id="cronExample" title="选择示例后自动填入各字段">
+            <option value="">— 选择示例 —</option>
+            <option value="*/5 * * * *">每 5 分钟</option>
+            <option value="0 * * * *">每小时整点</option>
+            <option value="30 8 * * *">每天 8:30</option>
+            <option value="0 9 * * 1-5">工作日 9:00</option>
+            <option value="0,12 8 * * *">每天 8:00 和 12:00</option>
+            <option value="0 0 * * *">每天零点</option>
+            <option value="0 0 * * 0">每周日零点</option>
+            <option value="0 0 1 * *">每月 1 号零点</option>
+            <option value="0 0 1 1 *">每年 1 月 1 日零点</option>
+            <option value="*/15 9-18 * * 1-5">工作日 9-18 点每 15 分钟</option>
+          </select>
+        </div>
+        <div class="calc-field"><label for="cronMin">分钟</label><input class="calc-input" id="cronMin" value="*" style="width:70px"></div>
+        <div class="calc-field"><label for="cronHour">小时</label><input class="calc-input" id="cronHour" value="*" style="width:70px"></div>
+        <div class="calc-field"><label for="cronDay">日期</label><input class="calc-input" id="cronDay" value="*" style="width:70px"></div>
+        <div class="calc-field"><label for="cronMonth">月份</label><input class="calc-input" id="cronMonth" value="*" style="width:70px"></div>
+        <div class="calc-field"><label for="cronWeek">星期</label><input class="calc-input" id="cronWeek" value="*" style="width:70px"></div>
+      </div>
+
+      <!-- 统计栏（仅批处理） -->
+      <div class="str-stats" id="strStats" hidden></div>
+
+      <!-- 按钮区：不同功能显示不同按钮 -->
+      <div class="str-btns" data-fn-btns="json">
+        <div class="btn-grid">
+          <button class="btn btn-primary" data-json="beautify">美化</button>
+          <button class="btn" data-json="minify">压缩</button>
+          <button class="btn" data-json="validate">验证格式</button>
+          <button class="btn" data-json="totype">转类型定义</button>
+          <button class="btn" data-json="random">随机生成</button>
+        </div>
+      </div>
+      <div class="str-btns" data-fn-btns="regex" hidden>
+        <span class="calc-hint" style="margin:0">输入时自动匹配，无需额外操作</span>
+      </div>
+      <div class="str-btns" data-fn-btns="case" hidden>
+        <div class="calc-section-title">大小写 / 命名风格</div>
+        <div class="btn-grid" id="strCaseBtns">
+          <button class="btn" data-case="upper">转大写</button>
+          <button class="btn" data-case="lower">转小写</button>
+          <button class="btn" data-case="title">首字母大写</button>
+          <button class="btn" data-case="camel">驼峰 camel</button>
+          <button class="btn" data-case="snake">蛇形 snake</button>
+          <button class="btn" data-case="kebab">中划线 kebab</button>
+        </div>
+        <div class="calc-section-title">编码转换</div>
+        <div class="btn-grid" id="strEncBtns">
+          <button class="btn" data-enc="b64enc">Base64 编码</button>
+          <button class="btn" data-enc="b64dec">Base64 解码</button>
+          <button class="btn" data-enc="urlenc">URL 编码</button>
+          <button class="btn" data-enc="urldec">URL 解码</button>
+          <button class="btn" data-enc="hexenc">HEX 编码</button>
+          <button class="btn" data-enc="hexdec">HEX 解码</button>
+          <button class="btn" data-enc="uniesc">Unicode 转义</button>
+          <button class="btn" data-enc="unidec">Unicode 反转义</button>
+        </div>
+      </div>
+      <div class="str-btns" data-fn-btns="batch" hidden>
+        <button class="btn btn-primary" id="batchRunBtn">执行处理</button>
+      </div>
+      <div class="str-btns" data-fn-btns="gen" hidden>
+        <button class="btn btn-primary" id="strUuidBtn">生成 UUID</button>
+        <button class="btn btn-primary" id="strPwdBtn">生成密码</button>
+      </div>
+      <div class="str-btns" data-fn-btns="cron" hidden>
+        <button class="btn btn-primary" id="cronParseBtn">解析表达式</button>
+        <button class="btn" id="cronGenBtn">生成表达式</button>
+      </div>
+    </div>
+  </div>
 </div>
 </div>
 
@@ -21810,21 +22926,6 @@ window.BUILTIN_KB = {
             <option value="underline">下划线</option>
           </select>
         </div>
-      </div>
-      <div class="opt-row">
-        <div class="opt-info">
-          <div class="opt-name">编辑区 / 输出区布局</div>
-          <div class="opt-desc">切换上下 / 左右分区，快捷键 <kbd>L</kbd>（仅在 mpy 标签页有效）</div>
-        </div>
-        <button class="btn" id="layoutBtnOptions" title="切换为左右分区">
-          <svg class="ico ico-split-h" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>
-          </svg>
-          <svg class="ico ico-split-v" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/>
-          </svg>
-          <span id="layoutBtnOptionsLabel">切换为左右分区</span>
-        </button>
       </div>
       <div class="opt-row">
         <div class="opt-info">
@@ -21905,7 +23006,7 @@ window.BUILTIN_KB = {
         <span class="ver-badge"><span class="ver-badge-l">PHP 版本</span><span class="ver-badge-r vb-orange" id="aboutPhpVersion">检测中…</span></span>
         <span class="ver-badge"><span class="ver-badge-l">知识库版本</span><span class="ver-badge-r vb-purple" id="aboutKbVersion">检测中…</span></span>
         <span class="ver-badge"><span class="ver-badge-l">示例库版本</span><span class="ver-badge-r vb-teal" id="aboutExamplesVersion">1.0</span></span>
-        <span class="ver-badge" id="appVersionBadge"><span class="ver-badge-l">程序版本</span><span class="ver-badge-r" id="appVersionBody">2.18.220</span></span>
+        <span class="ver-badge" id="appVersionBadge"><span class="ver-badge-l">程序版本</span><span class="ver-badge-r" id="appVersionBody">2.20.236</span></span>
       </div>
       <div class="about-ver-row">
         <div class="about-credit-links">
@@ -22101,6 +23202,337 @@ window.BUILTIN_KB = {
   </div>
 </div>
 
+<script>
+/* 文字工具扩展核心：排版 / 全半角 / 清理 / 查找替换 / 提取 / 结构化 / 截取 / 词频 / 转义 / 类型定义 / Cron */
+(function (global) {
+  'use strict';
+
+  /* ---------- 中英文混排排版 ---------- */
+  function typography(text, opts) {
+    var s = text;
+    if (opts.space) {
+      s = s.replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, '$1 $2')
+           .replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, '$1 $2');
+    }
+    if (opts.punct) {
+      // 保护数字小数点
+      var mark = '\u0001';
+      s = s.replace(/(\d)\.(\d)/g, '$1' + mark + '$2');
+      var pm = { ',':'，','.':'。',':':'：',';':'；','!':'！','?':'？','(':'（',')':'）' };
+      s = s.replace(/[,.:;!?()]/g, function (c) { return pm[c]; });
+      s = s.replace(new RegExp(mark, 'g'), '.');
+    }
+    if (opts.fold) {
+      s = s.replace(/([，。！？、；：])\1+/g, '$1')
+           .replace(/!{2,}/g, '!').replace(/\?{2,}/g, '?')
+           .replace(/，{2,}/g, '，').replace(/。{2,}/g, '。');
+    }
+    return s;
+  }
+
+  /* ---------- 全角 / 半角 ---------- */
+  function widthConvert(text, mode) {
+    var out = '';
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charAt(i), code = c.charCodeAt(0);
+      if (mode === 'toFull') {
+        if (code === 32) out += '\u3000';
+        else if (code >= 33 && code <= 126) out += String.fromCharCode(code + 0xFEE0);
+        else out += c;
+      } else { // toHalf
+        if (code === 0x3000) out += ' ';
+        else if (code >= 0xFF01 && code <= 0xFF5E) out += String.fromCharCode(code - 0xFEE0);
+        else out += c;
+      }
+    }
+    return out;
+  }
+
+  /* ---------- 文本清理 ---------- */
+  function cleanText(text, opts) {
+    var s = text;
+    if (opts.tab) s = s.replace(/\t/g, ' '.repeat(opts.tabSize || 4));
+    if (opts.html) s = s.replace(/<[^>]*>/g, '');
+    if (opts.multi) s = s.replace(/[ ]{2,}/g, ' ');
+    if (opts.indent) s = s.split('\n').map(function (l) { return l.replace(/^\s+/, ''); }).join('\n');
+    if (opts.blank) s = s.split('\n').filter(function (l) { return l.trim() !== ''; }).join('\n');
+    return s;
+  }
+
+  /* ---------- 批量查找替换 ---------- */
+  function findReplace(text, rulesText, useRegex) {
+    var lines = rulesText.split('\n'), count = 0, applied = 0;
+    var out = text;
+    lines.forEach(function (ln) {
+      if (!ln.trim()) return;
+      var p = ln.indexOf('|||');
+      if (p < 0) return;
+      var find = ln.slice(0, p), repl = ln.slice(p + 3), n = 0;
+      try {
+        if (useRegex) {
+          var re = new RegExp(find, 'g');
+          out = out.replace(re, function () {
+            n++;
+            // 支持 $1/$2 分组引用与 $& 整匹配
+            var args = arguments;
+            return repl.replace(/\$(\d)|\$&|\$\$/g, function (tok, d) {
+              if (tok === '$$') return '$';
+              if (tok === '$&') return args[0];
+              var gi = parseInt(d, 10);
+              return gi >= 1 && gi < args.length - 2 ? (args[gi] || '') : tok;
+            });
+          });
+        } else {
+          var parts = out.split(find);
+          n = parts.length - 1;
+          out = parts.join(repl);
+        }
+        count += n; applied++;
+      } catch (e) { /* 无效正则跳过 */ }
+    });
+    return { text: out, count: count, rules: applied };
+  }
+
+  /* ---------- 提取匹配行 ---------- */
+  function extractLines(text, keyword, mode, useRegex) {
+    var lines = text.replace(/\r\n?/g, '\n').split('\n');
+    var test;
+    if (useRegex) { try { test = new RegExp(keyword); } catch (e) { return { error: e.message }; } }
+    else test = null;
+    var res = lines.filter(function (l) {
+      var hit = useRegex ? test.test(l) : (keyword ? l.indexOf(keyword) >= 0 : false);
+      return mode === 'exclude' ? !hit : hit;
+    });
+    return { lines: res, count: res.length };
+  }
+
+  /* ---------- 结构化提取 ---------- */
+  var STRUCT_PATTERNS = {
+    phone: ['手机号', /(?<!\d)1[3-9]\d{9}(?!\d)/g],
+    email: ['邮箱', /[\w.+-]+@[\w-]+\.[\w.]+/g],
+    url: ['网址', /https?:\/\/[^\s<>"']+/g],
+    ip: ['IP', /\b(?:\d{1,3}\.){3}\d{1,3}\b/g],
+    idcard: ['身份证号', /\b\d{17}[\dXx]\b/g],
+    date: ['日期', /\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?|\d{4}-\d{2}-\d{2}/g],
+    time: ['时间', /(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?!\d)/g],
+    money: ['金额', /[¥￥$€£]\s?\d[\d,]*(?:\.\d+)?(?:\s*(?:万元|万|元|块))?/g],
+    number: ['数字', /(?<![\d.])-?\d+(?:,\d{3})*(?:\.\d+)?(?![\d.])/g]
+  };
+  function structExtract(text, types) {
+    var out = [], summary = [];
+    Object.keys(STRUCT_PATTERNS).forEach(function (key) {
+      if (types.indexOf(key) < 0) return;
+      var item = STRUCT_PATTERNS[key], re = new RegExp(item[1].source, 'g');
+      var hits = text.match(re) || [];
+      // 去重保序
+      var seen = Object.create(null), uniq = [];
+      hits.forEach(function (h) { if (!seen[h]) { seen[h] = 1; uniq.push(h); } });
+      if (uniq.length) {
+        out.push('【' + item[0] + '】 ' + uniq.length);
+        uniq.forEach(function (h) { out.push('  ' + h); });
+        out.push('');
+        summary.push(item[0] + ':' + uniq.length);
+      }
+    });
+    return { text: out.join('\n').trim() || '（无匹配）', summary: summary.join('  ') };
+  }
+
+  /* ---------- 文本截取与拼接 ---------- */
+  function sliceJoin(text, mode, num, sep) {
+    var lines = text.replace(/\r\n?/g, '\n').split('\n');
+    var n = parseInt(num, 10) || 0;
+    var res = lines.map(function (l) {
+      switch (mode) {
+        case 'head': return l.slice(0, n);
+        case 'tail': return l.slice(-n);
+        case 'del': return l.slice(n);
+        case 'between':
+          if (!sep) return l;
+          // sep 可为成对符号（如 "[]" "()" "【】"）或单个字符；取第一个为起始、最后一个为结束
+          var left = sep.charAt(0), right = sep.charAt(sep.length - 1);
+          var a = l.indexOf(left), b = a < 0 ? -1 : l.indexOf(right, a + left.length);
+          return (a >= 0 && b >= 0) ? l.slice(a + left.length, b) : l;
+        default: return l;
+      }
+    });
+    return res.join('\n');
+  }
+
+  /* ---------- 词频统计 ---------- */
+  function wordFreq(text, unit, topN) {
+    var items;
+    if (unit === 'char') {
+      items = Array.from(text.replace(/\s/g, ''));
+    } else if (unit === 'line') {
+      items = text.replace(/\r\n?/g, '\n').split('\n').filter(function (l) { return l.trim(); });
+    } else {
+      items = text.toLowerCase().match(/[\u4e00-\u9fff]|[A-Za-z0-9']+/g) || [];
+    }
+    var map = Object.create(null);
+    items.forEach(function (x) { map[x] = (map[x] || 0) + 1; });
+    var arr = Object.keys(map).map(function (k) { return [k, map[k]]; });
+    arr.sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); });
+    var n = parseInt(topN, 10) || 50;
+    if (arr.length > n) arr = arr.slice(0, n);
+    var width = String(arr.length ? arr[0][1] : 0).length;
+    return arr.map(function (x, i) { return String(i + 1).padStart(3) + '.  ' + x[0] + '  ' + String(x[1]).padStart(width); }).join('\n') || '（无内容）';
+  }
+
+  /* ---------- 字符串转义 / 反转义 ---------- */
+  function escMap(lang) {
+    var base = [
+      [['\\', '\\\\'], ['\n', '\\n'], ['\r', '\\r'], ['\t', '\\t'], ['"', '\\"']]
+    ];
+    // 各语言差异主要在单引号与特殊前缀，这里给出通用安全转义
+    return base[0];
+  }
+  function escapeString(text, lang, dir) {
+    var pairs = escMap(lang), out = text;
+    if (dir === 'escape') {
+      pairs.forEach(function (p) { out = out.split(p[0]).join(p[1]); });
+      if (lang === 'js' || lang === 'java' || lang === 'c') out = out.split("'").join("\\'");
+    } else {
+      // 反转义：按 \\ 后跟标记还原
+      out = out.replace(/\\(n|r|t|"|'|\\|0)/g, function (m, c) {
+        return ({ n:'\n', r:'\r', t:'\t', '"':'"', "'":"'", '\\':'\\', '0':'\0' })[c];
+      });
+    }
+    return out;
+  }
+
+  /* ---------- JSON 转类型定义 ---------- */
+  function jsType(v) {
+    if (v === null) return 'null';
+    if (Array.isArray(v)) return 'array';
+    return typeof v;
+  }
+  function toPascal(s) {
+    return String(s).replace(/[^A-Za-z0-9\u4e00-\u9fff]+(.)?/g, function (_, c) { return c ? c.toUpperCase() : ''; })
+      .replace(/^([a-z])/, function (m) { return m.toUpperCase(); }) || 'Root';
+  }
+  function inferSchema(obj) {
+    function node(v, name) {
+      if (Array.isArray(v)) {
+        var item = v.length ? v[0] : null;
+        return { kind: 'array', name: name, item: item !== null && typeof item === 'object' ? node(item, name + 'Item') : { kind: 'scalar', type: item === null ? 'any' : jsType(item) } };
+      }
+      if (v !== null && typeof v === 'object') {
+        var fields = Object.keys(v).map(function (k) { return node(v[k], k); });
+        return { kind: 'object', name: name, fields: fields };
+      }
+      return { kind: 'scalar', name: name, type: v === null ? 'any' : jsType(v) };
+    }
+    return node(obj, 'Root');
+  }
+  function typeName(lang, t) {
+    var m = {
+      ts: { string:'string', number:'number', boolean:'boolean', null:'null', any:'any' },
+      go: { string:'string', number:'float64', boolean:'bool', null:'interface{}', any:'interface{}' },
+      python: { string:'str', number:'float', boolean:'bool', null:'None', any:'Any' },
+      kotlin: { string:'String', number:'Double', boolean:'Boolean', null:'Any?', any:'Any?' }
+    };
+    return (m[lang] || m.ts)[t] || 'any';
+  }
+  function jsonToType(jsonText, lang) {
+    var obj;
+    try { obj = JSON.parse(jsonText); } catch (e) { return { error: e.message }; }
+    var root = inferSchema(obj), lines = [];
+    var used = Object.create(null);
+    function uniqName(n) {
+      var b = toPascal(n) || 'Root', s = b, i = 2;
+      while (used[s]) s = b + (i++);
+      used[s] = 1; return s;
+    }
+    // 先为所有 object 节点分配一次唯一名称，引用与定义共用（避免 User / User2 不一致）
+    function assignNames(node, isRoot) {
+      if (node.kind === 'object') {
+        node._tn = isRoot ? uniqName('Root') : uniqName(node.name);
+        node.fields.forEach(function (f) { assignNames(f, false); });
+      } else if (node.kind === 'array' && node.item && node.item.kind === 'object') {
+        assignNames(node.item, false);
+      }
+    }
+    assignNames(root, true);
+    function refName(node) { return node._tn || uniqName(node.name); }
+    function scalar(node) {
+      if (node.kind === 'array') {
+        var it = node.item;
+        var inner = it.kind === 'object' ? refName(it) : (it.kind === 'array' ? '[]' + scalar(it) : typeName(lang, it.type));
+        return lang === 'go' ? '[]' + inner : lang === 'ts' ? (inner + '[]') : lang === 'kotlin' ? 'List<' + inner + '>' : 'List[' + inner + ']';
+      }
+      return typeName(lang, node.type);
+    }
+    function fieldType(f) {
+      if (f.kind === 'object') return refName(f);
+      if (f.kind === 'array') return scalar(f);
+      return typeName(lang, f.type);
+    }
+    function emit(node) {
+      if (node.kind !== 'object') return;
+      var name = node._tn || uniqName(node.name);
+      if (lang === 'ts') {
+        lines.push('interface ' + name + ' {');
+        node.fields.forEach(function (f) { lines.push('  ' + JSON.stringify(f.name) + '?: ' + fieldType(f) + ';'); });
+        lines.push('}', '');
+      } else if (lang === 'go') {
+        lines.push('type ' + name + ' struct {');
+        node.fields.forEach(function (f) { lines.push('  ' + toPascal(f.name) + ' ' + fieldType(f) + ' `json:"' + f.name + '"`'); });
+        lines.push('}', '');
+      } else if (lang === 'python') {
+        if (lines.indexOf('from typing import Any, List, Dict, Optional') < 0) lines.unshift('from typing import Any, List, Dict, Optional', '');
+        lines.push('class ' + name + ':');
+        if (!node.fields.length) lines.push('  pass');
+        node.fields.forEach(function (f) { lines.push('  ' + f.name + ': Optional[' + fieldType(f) + ']'); });
+        lines.push('', '');
+      } else if (lang === 'kotlin') {
+        lines.push('data class ' + name + '(');
+        node.fields.forEach(function (f) { lines.push('  val ' + f.name + ': ' + fieldType(f) + '?,'); });
+        lines.push(')', '');
+      }
+      node.fields.forEach(function (f) {
+        if (f.kind === 'object') emit(f);
+        else if (f.kind === 'array' && f.item && f.item.kind === 'object') emit(f.item);
+      });
+    }
+    if (root.kind === 'object') emit(root);
+    else lines.push(typeName(lang, root.type));
+    return { text: lines.join('\n').trim() };
+  }
+
+  /* ---------- Cron 表达式 ---------- */
+  function cronParse(expr) {
+    var parts = expr.trim().split(/\s+/);
+    if (parts.length < 5 || parts.length > 6) return { error: 'Cron 需 5 或 6 段（分 时 日 月 周 [年]）' };
+    var names = ['分钟', '小时', '日期', '月份', '星期', '年份'];
+    var desc = [];
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i], s = p;
+      s = s.replace(/\*/g, '每').replace(/\//g, ' 每 ').replace(/-/g, ' 到 ').replace(/,/g, '、');
+      desc.push(names[i] + ':' + s);
+    }
+    var common = {
+      '* * * * *': '每分钟', '*/5 * * * *': '每 5 分钟', '0 * * * *': '每小时整点',
+      '0 0 * * *': '每天 00:00', '0 9 * * *': '每天 09:00', '0 0 * * 0': '每周日 00:00',
+      '0 0 1 * *': '每月 1 日 00:00', '30 8 * * 1-5': '工作日 08:30'
+    };
+    var human = common[expr.trim()] || desc.join('；');
+    return { text: '表达式：' + expr.trim() + '\n\n' + human + '\n\n' + desc.join('\n') };
+  }
+  function cronGen(parts) {
+    var m = parts.minute || '*', h = parts.hour || '*', d = parts.day || '*', mo = parts.month || '*', w = parts.week || '*';
+    return [m, h, d, mo, w].join(' ');
+  }
+
+  global.__STR = {
+    typography: typography,
+    widthConvert: widthConvert, cleanText: cleanText, findReplace: findReplace,
+    extractLines: extractLines, structExtract: structExtract, sliceJoin: sliceJoin,
+    wordFreq: wordFreq, escapeString: escapeString, jsonToType: jsonToType,
+    cronParse: cronParse, cronGen: cronGen
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
 <!-- 工具箱：进制 / 校验 / 时间 / 单位（独立脚本，避免与主模块作用域耦合） -->
 <script>
 (function () {
@@ -22171,9 +23603,703 @@ window.BUILTIN_KB = {
       if (name === 'crc') computeCRC();
       else if (name === 'time') computeTime();
       else if (name === 'unit') convertUnit();
+      else if (name === 'string') { if (initString) initString(); }
       else convertBase();
     });
   });
+
+  /* ================= 文字 / string =================
+   * 统一布局：顶部下拉选择功能，切换后显示对应的说明、选项与按钮，
+   * 共用同一输入输出。全部本地运行：
+   * JSON（美化/压缩/校验/高亮/错误定位/类型定义）、正则测试、
+   * 大小写与编码转换、文本批处理（16 项）、UUID/随机密码、Cron 表达式。
+   * 核心算法在 window.__STR。 */
+  var strInited = false;
+  var strEn = function () {
+    return !!(window.__i18n && window.__i18n.getLang && window.__i18n.getLang() === 'en');
+  };
+  function L(zh, en) { return strEn() ? en : zh; }
+
+  var strInput, strOutput, strStatus, strStats, strFunc, strInputLabel, strInputWrap;
+  var strCurrent = 'json';
+  var strCache = {};
+  var STR_SAMPLES = {
+    json: '{"name":"MicroPython","ver":1.29,"ok":true,"arr":[1,2,3]}',
+    regex: 'Hello alice@example.com and bob@test.org',
+    case: 'Hello World 中文',
+    batch: 'banana\napple\ncherry\napple',
+    gen: '',
+    cron: '*/5 * * * *'
+  };
+  function STR() { return window.__STR; }
+  function strSetOut(text, isErr) {
+    strOutput.textContent = text;
+    strOutput.classList.toggle('err', !!isErr);
+  }
+
+  /* ---------- 1. JSON 工具 ---------- */
+  var strIndent, strTypeLang;
+  function jsonSyntaxHighlight(obj) {
+    var raw = JSON.stringify(obj, null, strIndent.value === 'tab' ? '\t' : Number(strIndent.value));
+    var escHtml = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return escHtml.replace(
+      /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
+      function (m, str, colon, lit, num) {
+        if (str) return colon ? '<span class="jk">' + str + '</span>' + colon : '<span class="js">' + str + '</span>';
+        if (lit) return '<span class="jb">' + lit + '</span>';
+        if (num) return '<span class="jn">' + num + '</span>';
+        return m;
+      }
+    );
+  }
+  function jsonErrorPos(text, err) {
+    var pos = -1;
+    var mm = /position (\d+)/i.exec(err);
+    if (mm) pos = Number(mm[1]);
+    if (pos < 0) {
+      var sm = /"([^"\n]{1,80})"\s+is not valid JSON/i.exec(err);
+      if (sm) {
+        var frag = sm[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
+        var idx = text.indexOf(frag.slice(0, 12));
+        if (idx < 0) idx = text.indexOf(frag);
+        if (idx >= 0) pos = idx + Math.max(0, frag.length - 1);
+      }
+    }
+    if (pos < 0) {
+      var bad = /:\s*[}\]]|,\s*[}\]]/.exec(text);
+      if (bad) pos = bad.index + bad[0].length - 1;
+      else {
+        var m2 = /[\u4e00-\u9fffA-Za-z0-9_]\s+[\u4e00-\u9fffA-Za-z0-9_]/g, bm;
+        while ((bm = m2.exec(text)) !== null) { pos = bm.index + bm[0].length - 1; break; }
+      }
+    }
+    if (pos < 0) return '';
+    pos = Math.min(pos, text.length);
+    var before = text.slice(0, pos).split('\n');
+    var line = before.length, col = before[before.length - 1].length + 1;
+    return L('第 ' + line + ' 行 ' + col + ' 列（偏移 ' + pos + '）',
+             'line ' + line + ', column ' + col + ' (offset ' + pos + ')');
+  }
+  function randomJsonSample() {
+    function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+    function ri(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+    function shuffle(a) {
+      a = a.slice();
+      for (var i = a.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+      }
+      return a;
+    }
+    var firsts = ['Alice','Bob','Carol','Dave','Eve','Frank','Grace','Hana','Ivan','Julia','Kevin','Luna','Mia','Noah','Olivia'];
+    var lasts = ['Smith','Johnson','Brown','Davis','Wilson','Miller','Taylor','Anderson','Clark','Lewis','Walker','Hall'];
+    var cities = ['Beijing','Shanghai','Shenzhen','Hangzhou','Chengdu','Guangzhou','Nanjing','Wuhan','Xian','Suzhou'];
+    var words = ['alpha','beta','gamma','delta','echo','nova','orbit','pixel','quartz','river','sky','stone','wave','zephyr','lunar','solar'];
+    var colors = ['red','green','blue','yellow','purple','orange','cyan','magenta','teal','pink'];
+    function dateStr() {
+      return ri(2020, 2026) + '-' + String(ri(1, 12)).padStart(2, '0') + '-' + String(ri(1, 28)).padStart(2, '0');
+    }
+    function arr(max, gen) {
+      var len = ri(1, max), out = [];
+      for (var i = 0; i < len; i++) out.push(gen());
+      return out;
+    }
+    // 标量 / 数组字段池：字段名固定候选，取值内容每次随机
+    var SIMPLE = [
+      ['id', function () { return ri(1000, 99999); }],
+      ['code', function () { return pick(words).toUpperCase() + '-' + ri(10, 99); }],
+      ['name', function () { return pick(firsts) + ' ' + pick(lasts); }],
+      ['title', function () { return pick(words) + ' ' + pick(words); }],
+      ['email', function () { return pick(firsts).toLowerCase() + ri(10, 99) + '@example.com'; }],
+      ['city', function () { return pick(cities); }],
+      ['country', function () { return pick(['China','USA','Japan','Germany','France','UK','Canada']); }],
+      ['color', function () { return pick(colors); }],
+      ['age', function () { return ri(18, 70); }],
+      ['count', function () { return ri(0, 1000); }],
+      ['quantity', function () { return ri(1, 500); }],
+      ['score', function () { return +(Math.random() * 100).toFixed(2); }],
+      ['price', function () { return +(Math.random() * 9999).toFixed(2); }],
+      ['ratio', function () { return +Math.random().toFixed(3); }],
+      ['active', function () { return Math.random() < 0.5; }],
+      ['enabled', function () { return Math.random() < 0.5; }],
+      ['verified', function () { return Math.random() < 0.5; }],
+      ['note', function () { return null; }],
+      ['createdAt', dateStr],
+      ['updatedAt', dateStr],
+      ['website', function () { return 'https://' + pick(words) + '.example.com'; }],
+      ['phone', function () { return '1' + pick(['3','5','7','8','9']) + ri(100000000, 999999999); }],
+      ['tags', function () { return arr(4, function () { return pick(words); }); }],
+      ['colors', function () { return arr(4, function () { return pick(colors); }); }],
+      ['scores', function () { return arr(5, function () { return ri(0, 100); }); }],
+      ['values', function () { return arr(4, function () { return +(Math.random() * 10).toFixed(2); }); }]
+    ];
+    function nested() {
+      var o = {}, fields = shuffle(SIMPLE).slice(0, ri(2, 4));
+      fields.forEach(function (f) { o[f[0]] = f[1](); });
+      return o;
+    }
+    var COMPLEX = [
+      ['address', nested], ['profile', nested], ['meta', nested],
+      ['settings', nested], ['stats', nested]
+    ];
+    // 字段数量随机（5-12），字段名洗牌后随机抽取，嵌套对象内部同样随机
+    var all = shuffle(SIMPLE.concat(COMPLEX)).slice(0, ri(5, 12));
+    var sample = {};
+    all.forEach(function (f) { sample[f[0]] = f[1](); });
+    return JSON.stringify(sample, null, 2);
+  }
+  function jsonRun(mode) {
+    if (mode === 'random') {
+      strInput.value = randomJsonSample();
+      mode = 'beautify';
+    }
+    var text = strInput.value;
+    if (!text.trim()) { strSetOut('—'); strStatus.textContent = ''; return; }
+    if (mode === 'totype') {
+      var r = STR().jsonToType(text, strTypeLang.value);
+      if (r.error) strSetOut(L('✗ JSON 无效：', '✗ Invalid JSON: ') + r.error, true);
+      else strSetOut(r.text);
+      strStatus.textContent = '';
+      return;
+    }
+    try {
+      var obj = JSON.parse(text);
+      if (mode === 'validate') {
+        strSetOut(L('✓ JSON 有效', '✓ Valid JSON') + '\n' +
+          L('类型：', 'Type: ') + (Array.isArray(obj) ? 'Array' : typeof obj));
+        strStatus.textContent = '';
+      } else if (mode === 'minify') {
+        strSetOut(JSON.stringify(obj));
+        strStatus.textContent = '';
+      } else {
+        strOutput.innerHTML = jsonSyntaxHighlight(obj);
+        strOutput.classList.remove('err');
+        strStatus.textContent = '';
+      }
+    } catch (e) {
+      strSetOut(L('✗ JSON 无效：', '✗ Invalid JSON: ') + e.message, true);
+      strStatus.textContent = jsonErrorPos(text, e.message);
+    }
+  }
+
+  /* ---------- 2. 正则测试 ---------- */
+  var strPattern, strFlags, strTpl;
+  var REGEX_TPLS = [
+    ['邮箱', 'email', '([\\w.+-]+)@([\\w-]+)\\.([\\w.]+)'],
+    ['手机号(中国)', 'phone-cn', '1[3-9]\\d{9}'],
+    ['URL', 'url', 'https?://[\\w.-]+(?:\\.\\w+)+[^\\s]*'],
+    ['IPv4', 'ipv4', '\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b'],
+    ['日期 YYYY-MM-DD', 'date', '(\\d{4})-(\\d{2})-(\\d{2})'],
+    ['整数', 'int', '-?\\d+'],
+    ['中文字符', 'cjk', '[\\u4e00-\\u9fff]+'],
+    ['十六进制色值', 'hex-color', '#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\\b'],
+    ['用户名', 'username', '^[A-Za-z][A-Za-z0-9_]{3,15}$'],
+    ['空行', 'blank-line', '^\\s*$']
+  ];
+  function fillRegexTemplates() {
+    REGEX_TPLS.forEach(function (t) {
+      var opt = document.createElement('option');
+      opt.value = t[2];
+      opt.textContent = strEn() ? t[1] : t[0];
+      strTpl.appendChild(opt);
+    });
+  }
+  function escapeHtmlLocal(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function regexRun() {
+    var pat = strPattern.value, flags = strFlags.value || '';
+    var text = strInput.value;
+    if (!pat) { strOutput.textContent = '—'; strStatus.textContent = ''; return; }
+    var re;
+    try {
+      re = new RegExp(pat, flags.indexOf('g') < 0 ? flags + 'g' : flags);
+    } catch (e) {
+      strOutput.textContent = L('正则错误：', 'Regex error: ') + e.message;
+      strStatus.textContent = '';
+      return;
+    }
+    var html = '', count = 0, last = 0, m, guard = 0;
+    var hasG = re.global;
+    while ((m = re.exec(text)) !== null && guard++ < 10000) {
+      count++;
+      html += escapeHtmlLocal(text.slice(last, m.index));
+      var whole = m[0], wStart = m.index, seg = '';
+      if (m.length > 1) {
+        var cursor = 0;
+        for (var gi = 1; gi < m.length; gi++) {
+          var gv = m[gi];
+          if (gv == null || gv === '') continue;
+          var gp = whole.indexOf(gv, cursor);
+          if (gp < 0) continue;
+          seg += escapeHtmlLocal(whole.slice(cursor, gp));
+          seg += '<span class="cap">' + escapeHtmlLocal(gv) + '</span>';
+          cursor = gp + gv.length;
+        }
+        seg += escapeHtmlLocal(whole.slice(cursor));
+      } else seg = escapeHtmlLocal(whole);
+      html += '<mark>' + seg + '</mark>';
+      last = wStart + whole.length;
+      if (m.length > 1) {
+        var caps = [];
+        for (var k = 1; k < m.length; k++) caps.push('$' + k + '=' + (m[k] == null ? 'undefined' : m[k]));
+        html += '\n<span style="color:var(--muted-2);font-size:.9em">  ' + escapeHtmlLocal(caps.join('  ')) + '</span>';
+      }
+      if (!hasG || m[0] === '') { if (!hasG) break; re.lastIndex++; }
+    }
+    html += escapeHtmlLocal(text.slice(last));
+    strOutput.innerHTML = html || escapeHtmlLocal(text);
+    strOutput.classList.remove('err');
+    strStatus.textContent = L('共匹配 ', 'Total matches: ') + count +
+      (count ? L(' 处', ' matches') : L('无匹配', 'No match'));
+  }
+
+  /* ---------- 3. 大小写 / 编码转换 ---------- */
+  function wordsFrom(text) {
+    return text.match(/[\u4e00-\u9fff]+|[A-Za-z0-9]+/g) || [];
+  }
+  function caseConvert(kind) {
+    var s = strInput.value, out = s;
+    switch (kind) {
+      case 'upper': out = s.toUpperCase(); break;
+      case 'lower': out = s.toLowerCase(); break;
+      case 'title':
+        out = s.replace(/\w\S*/g, function (w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); });
+        break;
+      case 'camel': {
+        var w = wordsFrom(s);
+        out = w.map(function (x, i) { x = x.toLowerCase(); return i === 0 ? x : x.charAt(0).toUpperCase() + x.slice(1); }).join('');
+        break;
+      }
+      case 'snake': out = wordsFrom(s).map(function (x) { return x.toLowerCase(); }).join('_'); break;
+      case 'kebab': out = wordsFrom(s).map(function (x) { return x.toLowerCase(); }).join('-'); break;
+    }
+    strSetOut(out);
+    strStatus.textContent = '';
+  }
+  function utf8ToB64(s) {
+    var bytes = new TextEncoder().encode(s), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function b64ToUtf8(s) {
+    var bin = atob(s.replace(/\s/g, '')), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function strToHex(s) {
+    var bytes = new TextEncoder().encode(s), h = '';
+    for (var i = 0; i < bytes.length; i++) h += ('0' + bytes[i].toString(16)).slice(-2);
+    return h;
+  }
+  function hexToStr(s) {
+    s = s.replace(/[\s,]/g, '');
+    if (s.length % 2) s = '0' + s;
+    var bytes = new Uint8Array(s.length / 2);
+    for (var i = 0; i < bytes.length; i++) bytes[i] = parseInt(s.substr(i * 2, 2), 16);
+    return new TextDecoder().decode(bytes);
+  }
+  function unicodeEscape(s) {
+    var out = '';
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      out += c > 0x7f ? '\\u' + ('0000' + c.toString(16)).slice(-4) : s.charAt(i);
+    }
+    return out;
+  }
+  function unicodeUnescape(s) {
+    return s.replace(/\\u([0-9a-fA-F]{4})/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); });
+  }
+  function encConvert(kind) {
+    var s = strInput.value, out = s;
+    try {
+      switch (kind) {
+        case 'b64enc': out = utf8ToB64(s); break;
+        case 'b64dec': out = b64ToUtf8(s); break;
+        case 'urlenc': out = encodeURIComponent(s); break;
+        case 'urldec': out = decodeURIComponent(s); break;
+        case 'hexenc': out = strToHex(s); break;
+        case 'hexdec': out = hexToStr(s); break;
+        case 'uniesc': out = unicodeEscape(s); break;
+        case 'unidec': out = unicodeUnescape(s); break;
+      }
+      strSetOut(out);
+      strStatus.textContent = '';
+    } catch (e) {
+      strSetOut(L('转换失败：', 'Conversion failed: ') + e.message, true);
+      strStatus.textContent = '';
+    }
+  }
+
+  /* ---------- 4. 文本批处理（16 项，二级子功能） ----------
+   * 每项：[value, 中文, 英文, 参数规格数组]
+   * 参数规格：{k:key, t:'select'|'text'|'num'|'checks'|'textarea', label:[zh,en], def, opts:[[v,zh,en]...]}
+   */
+  var BATCH_OPS = [
+    ['dedup', '去重', 'Remove duplicates'],
+    ['sortAsc', '升序排序', 'Sort ascending'],
+    ['sortDesc', '降序排序', 'Sort descending'],
+    ['reverse', '反转顺序', 'Reverse order'],
+    ['addNum', '添加行号', 'Add line numbers', [
+      {k:'pad', t:'num', label:['补零位数','Pad width'], def:'0', min:0, max:6},
+      {k:'sep', t:'text', label:['分隔符','Separator'], def:'. '}
+    ]],
+    ['delNum', '移除行号', 'Remove line numbers'],
+    ['typography', '中英文混排排版', 'CN/EN typography', [
+      {k:'space', t:'check', label:['中英文加空格','Space between CN/EN'], def:true},
+      {k:'punct', t:'check', label:['半角标点转全角','Half→full punctuation'], def:false},
+      {k:'fold', t:'check', label:['折叠重复标点','Fold repeated punctuation'], def:false}
+    ]],
+    ['w2full', '转全角', 'To full-width'],
+    ['w2half', '转半角', 'To half-width'],
+    ['clean', '文本清理', 'Clean text', [
+      {k:'blank', t:'check', label:['去空行','Remove blank lines'], def:true},
+      {k:'indent', t:'check', label:['去行首缩进','Trim leading indent'], def:false},
+      {k:'tab', t:'check', label:['Tab 转空格','Tab to spaces'], def:true},
+      {k:'multi', t:'check', label:['多个空格合一','Collapse spaces'], def:false},
+      {k:'html', t:'check', label:['去除 HTML 标签','Strip HTML tags'], def:false},
+      {k:'tabSize', t:'num', label:['空格数','Spaces'], def:'4', min:1, max:8}
+    ]],
+    ['findrep', '批量查找替换', 'Find & replace', [
+      {k:'rules', t:'textarea', label:['规则（查找|||替换，每行一条）','Rules (find|||replace, one per line)'], def:'foo|||bar', full:true},
+      {k:'regex', t:'check', label:['使用正则 / $1 分组','Use regex / $1 groups'], def:false, full:true}
+    ]],
+    ['extractLine', '提取匹配行', 'Extract matching lines', [
+      {k:'kw', t:'text', label:['关键词 / 正则','Keyword / regex'], def:''},
+      {k:'mode', t:'select', label:['模式','Mode'], def:'include', opts:[['include','包含关键词','Containing'],['exclude','不包含关键词','Not containing']]},
+      {k:'regex', t:'check', label:['使用正则','Use regex'], def:false}
+    ]],
+    ['struct', '结构化提取', 'Structured extract', [
+      {k:'types', t:'checks', label:['提取类型','Types'], def:'phone,email,url,ip', opts:[['phone','手机号','Phone'],['email','邮箱','Email'],['url','网址','URL'],['ip','IP','IP'],['idcard','身份证号','ID card'],['date','日期','Date'],['time','时间','Time'],['money','金额','Money'],['number','数字','Number']]}
+    ]],
+    ['slice', '文本截取与拼接', 'Slice & join', [
+      {k:'mode', t:'select', label:['方式','Mode'], def:'head', opts:[['head','保留前 N 字符','Keep first N'],['tail','保留后 N 字符','Keep last N'],['del','删除前 N 字符','Drop first N'],['between','提取两字符之间','Between chars']]},
+      {k:'num', t:'num', label:['字符数 N','Count N'], def:'3', min:0, max:9999},
+      {k:'sep', t:'text', label:['起止符号（如 []）','Delimiters (e.g. [])'], def:'[]'}
+    ]],
+    ['freq', '词频统计', 'Word frequency', [
+      {k:'unit', t:'select', label:['统计单位','Unit'], def:'word', opts:[['word','单词','Words'],['char','字符','Chars'],['line','行','Lines']]},
+      {k:'top', t:'num', label:['显示前 N','Top N'], def:'50', min:1, max:500}
+    ]],
+    ['escape', '字符串转义 / 反转义', 'String escape / unescape', [
+      {k:'lang', t:'select', label:['语言','Language'], def:'js', opts:[['js','JavaScript','JavaScript'],['python','Python','Python'],['java','Java','Java'],['c','C','C']]},
+      {k:'dir', t:'select', label:['方向','Direction'], def:'escape', opts:[['escape','转义','Escape'],['unescape','反转义','Unescape']]}
+    ]]
+  ];
+  var batchSel, batchParams;
+  function batchParamVal(k) {
+    var el = batchParams.querySelector('[data-bp="' + k + '"]');
+    return el ? el.value : '';
+  }
+  function batchParamChecked(k) {
+    var el = batchParams.querySelector('[data-bp="' + k + '"]');
+    return el ? el.checked : false;
+  }
+  function renderBatchParams() {
+    if (!batchSel.value) return;
+    var spec = null;
+    BATCH_OPS.forEach(function (o) { if (o[0] === batchSel.value) spec = o[3]; });
+    batchParams.innerHTML = '';
+    if (!spec) return;
+    spec.forEach(function (p) {
+      var wrap = document.createElement('div');
+      wrap.className = 'calc-field';
+      if (p.full) wrap.style.flex = '1 1 100%';
+      var id = 'bp_' + p.k;
+      if (p.t === 'select') {
+        var lb = document.createElement('label'); lb.setAttribute('for', id); lb.textContent = p.label[strEn()?1:0];
+        var sel = document.createElement('select'); sel.className = 'calc-select'; sel.id = id; sel.setAttribute('data-bp', p.k);
+        p.opts.forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = strEn()?o[2]:o[1]; if (o[0]===p.def) op.selected=true; sel.appendChild(op); });
+        wrap.appendChild(lb); wrap.appendChild(sel);
+      } else if (p.t === 'num') {
+        var lb2 = document.createElement('label'); lb2.setAttribute('for', id); lb2.textContent = p.label[strEn()?1:0];
+        var inp = document.createElement('input'); inp.className='calc-input'; inp.type='number'; inp.id=id; inp.setAttribute('data-bp',p.k);
+        inp.value=p.def; if(p.min!=null)inp.min=p.min; if(p.max!=null)inp.max=p.max; inp.style.width='90px';
+        wrap.appendChild(lb2); wrap.appendChild(inp);
+      } else if (p.t === 'text') {
+        var lb3 = document.createElement('label'); lb3.setAttribute('for', id); lb3.textContent = p.label[strEn()?1:0];
+        var inp3 = document.createElement('input'); inp3.className='calc-input wide'; inp3.type='text'; inp3.id=id; inp3.setAttribute('data-bp',p.k); inp3.value=p.def;
+        wrap.appendChild(lb3); wrap.appendChild(inp3);
+      } else if (p.t === 'textarea') {
+        var lb4 = document.createElement('label'); lb4.setAttribute('for', id); lb4.textContent = p.label[strEn()?1:0];
+        var ta = document.createElement('textarea'); ta.className='calc-textarea'; ta.id=id; ta.setAttribute('data-bp',p.k); ta.value=p.def; ta.style.minHeight='64px'; ta.style.width='100%';
+        wrap.appendChild(lb4); wrap.appendChild(ta);
+      } else if (p.t === 'check') {
+        var cl = document.createElement('label'); cl.className='calc-check';
+        var cb = document.createElement('input'); cb.type='checkbox'; cb.id=id; cb.setAttribute('data-bp',p.k); cb.checked=!!p.def;
+        cl.appendChild(cb); cl.appendChild(document.createTextNode(' ' + p.label[strEn()?1:0]));
+        wrap.appendChild(cl);
+      } else if (p.t === 'checks') {
+        var title = document.createElement('div'); title.className='calc-section-title'; title.textContent=p.label[strEn()?1:0]; wrap.appendChild(title);
+        var box = document.createElement('div'); box.className='calc-checks';
+        var defs = (p.def||'').split(',');
+        p.opts.forEach(function (o, i) {
+          var cl2 = document.createElement('label');
+          var cb2 = document.createElement('input'); cb2.type='checkbox'; cb2.setAttribute('data-bp', p.k + '__' + o[0]);
+          cb2.checked = defs.indexOf(o[0]) >= 0;
+          cl2.appendChild(cb2); cl2.appendChild(document.createTextNode(' ' + (strEn()?o[2]:o[1])));
+          box.appendChild(cl2);
+        });
+        wrap.appendChild(box);
+      }
+      batchParams.appendChild(wrap);
+    });
+  }
+  function batchCollectChecks(k) {
+    var out = [];
+    Array.prototype.forEach.call(batchParams.querySelectorAll('[data-bp^="' + k + '__"]'), function (el) {
+      if (el.checked) out.push(el.getAttribute('data-bp').slice(k.length + 2));
+    });
+    return out;
+  }
+  function batchRun() {
+    var text = strInput.value.replace(/\r\n?/g, '\n');
+    var lines = text.split('\n');
+    var op = batchSel.value, out = text, status = '';
+    var S = STR();
+    switch (op) {
+      case 'dedup': {
+        var seen = Object.create(null), res = [];
+        lines.forEach(function (l) { if (!seen[l]) { seen[l] = 1; res.push(l); } });
+        out = res.join('\n'); break;
+      }
+      case 'sortAsc': out = lines.slice().sort(function (a,b){return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});}).join('\n'); break;
+      case 'sortDesc': out = lines.slice().sort(function (a,b){return b.localeCompare(a,undefined,{numeric:true,sensitivity:'base'});}).join('\n'); break;
+      case 'reverse': out = lines.slice().reverse().join('\n'); break;
+      case 'addNum': {
+        var pad = Math.max(0, Math.min(6, parseInt(batchParamVal('pad'),10)||0));
+        var sep = batchParamVal('sep'); if(sep==='')sep='. ';
+        out = lines.map(function (l,i){ return String(i+1).padStart(pad,'0') + sep + l; }).join('\n'); break;
+      }
+      case 'delNum': out = lines.map(function (l){ return l.replace(/^\s*\d+\s*[.、:：)]\s*/, ''); }).join('\n'); break;
+      case 'typography': out = S.typography(text, {space:batchParamChecked('space'),punct:batchParamChecked('punct'),fold:batchParamChecked('fold')}); break;
+      case 'w2full': out = S.widthConvert(text, 'toFull'); break;
+      case 'w2half': out = S.widthConvert(text, 'toHalf'); break;
+      case 'clean':
+        out = S.cleanText(text, {blank:batchParamChecked('blank'),indent:batchParamChecked('indent'),tab:batchParamChecked('tab'),multi:batchParamChecked('multi'),html:batchParamChecked('html'),tabSize:parseInt(batchParamVal('tabSize'),10)||4});
+        break;
+      case 'findrep': {
+        var r = S.findReplace(text, batchParamVal('rules'), batchParamChecked('regex'));
+        out = r.text; status = L('已应用 ', 'Applied ') + r.rules + L(' 条规则，共替换 ', ' rules, ') + r.count + L(' 处', ' replacements'); break;
+      }
+      case 'extractLine': {
+        var r2 = S.extractLines(text, batchParamVal('kw'), batchParamVal('mode'), batchParamChecked('regex'));
+        if (r2.error) { strSetOut(L('正则错误：','Regex error: ')+r2.error, true); return; }
+        out = r2.lines.join('\n'); status = L('提取 ', 'Extracted ') + r2.count + L(' 行', ' lines'); break;
+      }
+      case 'struct': {
+        var r3 = S.structExtract(text, batchCollectChecks('types'));
+        out = r3.text; status = r3.summary; break;
+      }
+      case 'slice': out = S.sliceJoin(text, batchParamVal('mode'), batchParamVal('num'), batchParamVal('sep')); break;
+      case 'freq': out = S.wordFreq(text, batchParamVal('unit'), batchParamVal('top')); break;
+      case 'escape': out = S.escapeString(text, batchParamVal('lang'), batchParamVal('dir')); break;
+    }
+    strSetOut(out);
+    strStatus.textContent = status;
+    // 更新统计栏
+    var chars = Array.from(text).length, words = wordsFrom(text).length;
+    var bytes = new TextEncoder().encode(text).length;
+    var nonEmpty = lines.filter(function(l){return l.trim()!=='';}).length;
+    strStats.innerHTML = '<span>'+L('字符','Chars')+' <b>'+chars+'</b></span>'+
+      '<span>'+L('单词','Words')+' <b>'+words+'</b></span>'+
+      '<span>'+L('行数','Lines')+' <b>'+lines.length+'</b></span>'+
+      '<span>'+L('字节','Bytes')+' <b>'+bytes+'</b></span>'+
+      '<span>'+L('非空行','Non-empty lines')+' <b>'+nonEmpty+'</b></span>';
+  }
+  function batchPreview() {
+    var text = strInput.value.replace(/\r\n?/g, '\n');
+    var lines = text.split('\n');
+    var chars = Array.from(text).length, words = wordsFrom(text).length;
+    var bytes = new TextEncoder().encode(text).length;
+    var nonEmpty = lines.filter(function(l){return l.trim()!=='';}).length;
+    strStats.innerHTML = '<span>'+L('字符','Chars')+' <b>'+chars+'</b></span>'+
+      '<span>'+L('单词','Words')+' <b>'+words+'</b></span>'+
+      '<span>'+L('行数','Lines')+' <b>'+lines.length+'</b></span>'+
+      '<span>'+L('字节','Bytes')+' <b>'+bytes+'</b></span>'+
+      '<span>'+L('非空行','Non-empty lines')+' <b>'+nonEmpty+'</b></span>';
+  }
+
+  /* ---------- 5. UUID / 随机密码 ---------- */
+  function randomValues(count) {
+    var arr = new Uint32Array(count);
+    (window.crypto || window.msCrypto).getRandomValues(arr);
+    return arr;
+  }
+  function genUuid() {
+    var r = randomValues(16), hex = [];
+    for (var i = 0; i < 16; i++) hex.push(('0' + (r[i] & 0xff).toString(16)).slice(-2));
+    hex[6] = ((parseInt(hex[6], 16) & 0x0f) | 0x40).toString(16);
+    hex[8] = ((parseInt(hex[8], 16) & 0x3f) | 0x80).toString(16);
+    return hex.slice(0,4).join('') + '-' + hex.slice(4,6).join('') + '-' +
+           hex.slice(6,8).join('') + '-' + hex.slice(8,10).join('') + '-' + hex.slice(10,16).join('');
+  }
+  function genPassword(len, sets) {
+    var pool = '';
+    if (sets.lower) pool += 'abcdefghijklmnopqrstuvwxyz';
+    if (sets.upper) pool += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    if (sets.digit) pool += '0123456789';
+    if (sets.symbol) pool += '!@#$%^&*()-_=+[]{};:,.?/';
+    if (!pool) pool = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    var out = '', n = pool.length, r = randomValues(len);
+    for (var i = 0; i < len; i++) out += pool.charAt(r[i] % n);
+    return out;
+  }
+  function strGen(kind) {
+    var n = Math.max(1, Math.min(100, Number($('strCount').value) || 1)), arr = [], i;
+    if (kind === 'uuid') {
+      for (i = 0; i < n; i++) arr.push(genUuid());
+    } else {
+      var len = Math.max(4, Math.min(128, Number($('strPwdLen').value) || 16));
+      var sets = { lower: false, upper: false, digit: false, symbol: false };
+      Array.prototype.forEach.call(document.querySelectorAll('#strPwdOpts [data-pwd]'), function (c) {
+        sets[c.getAttribute('data-pwd')] = c.checked;
+      });
+      for (i = 0; i < n; i++) arr.push(genPassword(len, sets));
+    }
+    strSetOut(arr.join('\n'));
+    strStatus.textContent = '';
+  }
+
+  /* ---------- 6. Cron 表达式 ---------- */
+  function cronParseRun() {
+    var text = strInput.value.trim();
+    if (!text) { strSetOut('—'); strStatus.textContent=''; return; }
+    var r = STR().cronParse(text);
+    if (r.error) strSetOut(L('错误：','Error: ')+r.error, true);
+    else strSetOut(r.text);
+    strStatus.textContent = '';
+  }
+  function cronGenRun() {
+    var parts = {minute:$('cronMin').value,hour:$('cronHour').value,day:$('cronDay').value,month:$('cronMonth').value,week:$('cronWeek').value};
+    strSetOut(STR().cronGen(parts));
+    strStatus.textContent = '';
+  }
+  function cronApplyExample() {
+    var expr = ($('cronExample') || {}).value;
+    if (!expr) return;
+    var p = expr.trim().split(/\s+/);
+    if (p.length < 5) return;
+    $('cronMin').value = p[0];
+    $('cronHour').value = p[1];
+    $('cronDay').value = p[2];
+    $('cronMonth').value = p[3];
+    $('cronWeek').value = p[4];
+    strInput.value = expr;
+    cronParseRun();
+  }
+
+  /* ---------- 功能切换 ---------- */
+  function strLabel(name) {
+    switch (name) {
+      case 'json': return '输入 JSON';
+      case 'regex': return '测试文本';
+      case 'case': return '输入文本';
+      case 'batch': return '输入文本（每行一条）';
+      case 'gen': return '输入文本';
+      case 'cron': return 'Cron 表达式';
+    }
+    return '';
+  }
+  function strShow(attr, name) {
+    Array.prototype.forEach.call(document.querySelectorAll('[' + attr + ']'), function (el) {
+      el.hidden = el.getAttribute(attr) !== name;
+    });
+  }
+  function strSwitch(name) {
+    if (!STR_SAMPLES.hasOwnProperty(name)) name = 'json';
+    strCache[strCurrent] = strInput.value;
+    strCurrent = name;
+    strShow('data-fn-desc', name);
+    strShow('data-fn-opt', name);
+    strShow('data-fn-btns', name);
+    strInputLabel.textContent = strLabel(name);
+    strInputWrap.hidden = (name === 'gen');
+    strStats.hidden = (name !== 'batch');
+    strInput.value = strCache.hasOwnProperty(name) ? strCache[name] : STR_SAMPLES[name];
+    if (name === 'batch') { renderBatchParams(); batchPreview(); }
+    strStatus.textContent = '';
+    strRender();
+  }
+  function strRender() {
+    if (strCurrent === 'json') jsonRun('beautify');
+    else if (strCurrent === 'regex') regexRun();
+    else if (strCurrent === 'batch') batchPreview();
+    else if (strCurrent === 'cron') cronParseRun();
+    else strSetOut('—');
+  }
+
+  /* ---------- 绑定 ---------- */
+  function initString() {
+    if (strInited) return;
+    strInited = true;
+    strInput = $('strInput'); strOutput = $('strOutput');
+    strStatus = $('strStatus'); strStats = $('strStats');
+    strFunc = $('strFunc'); strInputLabel = $('strInputLabel');
+    strInputWrap = strInput.closest('.str-field');
+    strIndent = $('strIndent'); strTypeLang = $('strTypeLang');
+    strPattern = $('strPattern'); strFlags = $('strFlags'); strTpl = $('strTpl');
+    batchSel = $('batchOp'); batchParams = $('batchParams');
+    // 二级子功能下拉
+    BATCH_OPS.forEach(function (o) {
+      var op = document.createElement('option'); op.value = o[0]; op.textContent = strEn()?o[2]:o[1]; batchSel.appendChild(op);
+    });
+    fillRegexTemplates();
+
+    strFunc.addEventListener('change', function () { strSwitch(strFunc.value); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-json]'), function (b) {
+      b.addEventListener('click', function () { jsonRun(b.getAttribute('data-json')); });
+    });
+    strIndent.addEventListener('change', function () { if (strCurrent === 'json') jsonRun('beautify'); });
+    strPattern.addEventListener('input', regexRun);
+    strFlags.addEventListener('input', regexRun);
+    strTpl.addEventListener('change', function () { if (strTpl.value) { strPattern.value = strTpl.value; regexRun(); } });
+    Array.prototype.forEach.call(document.querySelectorAll('#strCaseBtns [data-case]'), function (b) {
+      b.addEventListener('click', function () { caseConvert(b.getAttribute('data-case')); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#strEncBtns [data-enc]'), function (b) {
+      b.addEventListener('click', function () { encConvert(b.getAttribute('data-enc')); });
+    });
+    batchSel.addEventListener('change', renderBatchParams);
+    $('batchRunBtn').addEventListener('click', batchRun);
+    $('strUuidBtn').addEventListener('click', function () { strGen('uuid'); });
+    $('strPwdBtn').addEventListener('click', function () { strGen('pwd'); });
+    $('cronParseBtn').addEventListener('click', cronParseRun);
+    $('cronGenBtn').addEventListener('click', cronGenRun);
+    $('cronExample').addEventListener('change', cronApplyExample);
+
+    strInput.addEventListener('input', function () {
+      if (strCurrent === 'json') jsonRun('beautify');
+      else if (strCurrent === 'regex') regexRun();
+      else if (strCurrent === 'batch') batchPreview();
+      else if (strCurrent === 'cron') cronParseRun();
+      else strStatus.textContent = '';
+    });
+    strSwitch('json');
+  }
+
+  // 语言切换后刷新动态生成的文本（下拉项 / 参数 label）
+  function strRefreshLang() {
+    if (!strInited) return;
+    // 重建正则模板 opt 文本
+    var tplOpts = strTpl.querySelectorAll('option');
+    REGEX_TPLS.forEach(function (t, i) { if (tplOpts[i+1]) tplOpts[i+1].textContent = strEn()?t[1]:t[0]; });
+    // 重建二级子功能下拉
+    var cur = batchSel.value;
+    batchSel.innerHTML = '';
+    BATCH_OPS.forEach(function (o) { var op=document.createElement('option'); op.value=o[0]; op.textContent=strEn()?o[2]:o[1]; if(o[0]===cur)op.selected=true; batchSel.appendChild(op); });
+    renderBatchParams();
+  }
+
+  window.__stringTools = {
+    genUuid: genUuid, genPassword: genPassword,
+    jsonRun: jsonRun, regexRun: regexRun, caseConvert: caseConvert,
+    encConvert: encConvert, batchRun: batchRun, toType: function(){ jsonRun('totype'); },
+    unicodeEscape: unicodeEscape, unicodeUnescape: unicodeUnescape,
+    utf8ToB64: utf8ToB64, b64ToUtf8: b64ToUtf8, switchFunc: strSwitch,
+    cronParse: cronParseRun, cronGen: cronGenRun, refreshLang: strRefreshLang,
+    OPS: BATCH_OPS
+  };
 
   /* ================= 进制 ================= */
   var DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';

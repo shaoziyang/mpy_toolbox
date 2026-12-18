@@ -4,7 +4,7 @@
 > A local interactive MicroPython runtime and debugging tool built on **WebAssembly** and **WebSerial**. It is also an extensible multi-purpose toolbox with custom example and knowledge-base libraries, file and HTTP modes, and automatic MicroPython kernel updates. At its simplest, a single `index.html` file is enough.  
 > 基于 **WebAssembly** 与 **WebSerial** 的本地 MicroPython 交互式运行环境与调试工具，也是一个可扩展的多功能 MicroPython 工具箱：支持自定义示例库与知识库，支持文件模式与 HTTP 模式，并可自动更新 MicroPython 内核。极简的情况下，只需要一个 `index.html` 文件。
 
-![License](https://img.shields.io/badge/license-MIT-orange.svg) ![Version](https://img.shields.io/badge/version-v2.18.220-brightgreen.svg) ![Kernel](https://img.shields.io/badge/kernel-MicroPython-blue.svg) ![AI](https://img.shields.io/badge/AI-WorkBuddy-00CC9F) [![github](https://img.shields.io/badge/github-black?logo=github)](https://github.com/shaoziyang/MicroPythonPlayground) [![gitee](https://img.shields.io/badge/gitee-red?logo=gitee)](https://gitee.com/shaoziyang/MicroPythonPlayground)
+![License](https://img.shields.io/badge/license-MIT-orange.svg) ![Version](https://img.shields.io/badge/version-v2.20.236-brightgreen.svg) ![AI](https://img.shields.io/badge/AI-WorkBuddy-00CC9F) ![Kernel](https://img.shields.io/badge/MicroPython-black.svg?logo=micropython) [![github](https://img.shields.io/badge/github-black?logo=github)](https://github.com/shaoziyang/MicroPythonPlayground) [![gitee](https://img.shields.io/badge/gitee-red?logo=gitee)](https://gitee.com/shaoziyang/MicroPythonPlayground)
 
 ## Table of Contents
 ## 目录
@@ -503,8 +503,8 @@ The info box shows a **Snake** logo that can be controlled with the keyboard. Th
 ## WorkBuddy Development History
 ## WorkBuddy 开发过程
 
-The main features were iterated with **WorkBuddy** from scratch to `v2.18.220`. This section keeps only the **major** milestones;  
-本项目主要功能由 **WorkBuddy** 持续迭代开发，从零演进到 `v2.18.220`。本节只保留**大功能**的演进脉络；
+The main features were iterated with **WorkBuddy** from scratch to `v2.20.236`. This section keeps only the **major** milestones;  
+本项目主要功能由 **WorkBuddy** 持续迭代开发，从零演进到 `v2.20.236`。本节只保留**大功能**的演进脉络；
 
 per-version, per-change details (implementation, fixes, pitfalls) live in [`change.log`](change.log), whose `[NN]` numbers match the milestones mentioned here.  
 按版本、按改动的细节（实现方式、修复项、踩过的坑）全部记录在 [`change.log`](change.log)，其中的编号 `[NN]` 与本文提到的「里程碑 NN」一一对应。
@@ -519,6 +519,8 @@ per-version, per-change details (implementation, fixes, pitfalls) live in [`chan
 | **Editor and data**<br>**编辑器与数据** | 67–87 | Folding / outline / column selection / find-replace / VSCode shortcuts, backup format v2→v3 (XOR + checksum), external example and question libraries<br>折叠 / 大纲 / 列选 / 查找替换 / VSCode 快捷键、备份格式 v2→v3（异或 + 校验）、外部示例库与题库 |
 | **Single-file delivery**<br>**单文件交付** | 87 | Kernel embedded in HTML (`script[type=text/plain]`) + `build.py`, code reorganised into modules `M0`–`M13`<br>内核内嵌进 HTML（`script[type=text/plain]`）+ `build.py` 构建工具，代码按 `M0`–`M13` 模块重排 |
 | **Final polish**<br>**收尾打磨** | 88–92 | Info page rewritten as data-driven, directory split (`js/` runtime + `data/` sources), editor undo chain fixed, column selection reworked, `main.py` lifecycle<br>关于页数据驱动重写、目录分层（`js/` 运行时 + `data/` 源）、编辑器撤销链路修复、列选重做、`main.py` 生命周期 |
+| **Text tools**<br>**文字工具** | 93 | added a Text tab to the toolbox (JSON beautify/validate/minify with syntax highlighting and error location, regex tester with group highlighting and templates, case & encoding conversion, batch text processing, UUID & random password)<br>工具箱新增「文字」子页（JSON 美化/校验/压缩与语法高亮和错误定位、正则测试与分组高亮和常用模板、大小写与编码转换、文本批处理、UUID 与随机密码） |
+| **Text tools expanded**<br>**文字工具扩展** | 94 | JSON-to-type generation, batch operations, Cron expression parse/generate<br>JSON 转类型定义、文本批处理、Cron 表达式解析/生成 |
 
 ### Design Principles
 ### 设计取向
@@ -566,10 +568,11 @@ The format is `major.minor.build`.
 ## Online Demo
 ## 在线演示
 
-Try it right in the browser first:  
-可先在浏览器中体验：
+Try it right in the browser — no installation needed:  
+可直接在浏览器中体验，无需安装：
 
 - https://shaoziyang.github.io/mpy_toolbox/
 - https://mpytoolbox.netlify.app/
+- https://mpy.kdns.fr/
 - https://mpy.cu.ma/mpy/
 - https://mpy.lxi.be/
